@@ -39,8 +39,8 @@ def make_chunks(wav: Path, out_dir: Path, chunk_s: float = 600) -> list[tuple[Pa
 
 
 def spikes_from_samples(samples: np.ndarray, rate: int, window: float = 0.5,
-                        k: float = 4.0, min_gap: float = 20.0) -> list[float]:
-    """Times (seconds) of loud windows: RMS above median + k*MAD, at least min_gap apart."""
+                        k: float = 4.0, min_db: float = 6.0, min_gap: float = 20.0) -> list[float]:
+    """Times (s) of loud windows: RMS above median + max(k*MAD, min_db), at least min_gap apart."""
     n = int(window * rate)
     m = len(samples) // n if n else 0
     if m == 0:
@@ -49,7 +49,7 @@ def spikes_from_samples(samples: np.ndarray, rate: int, window: float = 0.5,
     db = 20 * np.log10(np.sqrt(np.mean(frames ** 2, axis=1)) + 1e-9)
     med = np.median(db)
     mad = np.median(np.abs(db - med))
-    idx = np.where(db > med + k * mad)[0]
+    idx = np.where(db > med + max(k * mad, min_db))[0]
     kept: list[float] = []
     for i in idx[np.argsort(-db[idx])]:
         t = float(i * window)
