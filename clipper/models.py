@@ -163,8 +163,9 @@ def load_timeline(path: Path) -> Timeline:
 
 
 def save_timeline(tl: Timeline, path: Path) -> None:
-    path.write_text(json.dumps(tl.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
+    from clipper.job import atomic_write_text  # local import keeps models free of job deps
+
+    atomic_write_text(path, json.dumps(tl.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n")
 
 
 def check_timeline(tl: Timeline, duration: float) -> list[str]:
