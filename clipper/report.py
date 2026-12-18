@@ -24,6 +24,7 @@ def _clip_block(clip: Clip, tl: Timeline, tr: Transcript, creator: CreatorConfig
         f"## {clip.id} · {fmt(clip.start)} → {fmt(clip.end)} · {status} · score {clip.score}",
         "",
         f"**Hook:** {clip.hook}",
+        "",
         f"**Reason:** {clip.reason}",
         "",
         spoken,
