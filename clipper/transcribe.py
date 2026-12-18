@@ -110,15 +110,52 @@ def _chunk_with_retry(path: Path, model: str, prompt: str, index: int,
     raise AssertionError("unreachable")
 
 
+def local_transcribe(wav: Path, model: str, prompt: str) -> tuple[list[Segment], list[Word]]:
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise RuntimeError("Local backend needs: uv sync --extra local") from e
+    whisper = WhisperModel(model, device="cpu", compute_type="int8")
+    raw_segments, _info = whisper.transcribe(str(wav), language="en", word_timestamps=True,
+                                             initial_prompt=prompt, vad_filter=True)
+    segments: list[Segment] = []
+    words: list[Word] = []
+    for s in raw_segments:
+        segments.append(Segment(start=s.start, end=s.end, text=s.text,
+                                no_speech_prob=float(getattr(s, "no_speech_prob", 0) or 0)))
+        for w in s.words or []:
+            words.append(Word(start=w.start, end=w.end, word=w.word))
+    return segments, words
+
+
 def transcribe(job: Job, creator: CreatorConfig, app: AppConfig, log: logging.Logger) -> Transcript:
-    if not os.environ.get("GROQ_API_KEY"):
-        raise RuntimeError("GROQ_API_KEY is not set (see .env.example)")
     prompt = build_whisper_prompt(creator.transcribe.vocabulary)
-    parts = []
-    for index, (path, offset) in enumerate(make_chunks(job.audio, job.chunks_dir)):
-        segs, words = _chunk_with_retry(path, app.transcribe_model, prompt, index, log)
-        parts.append((offset, segs, words))
+    if creator.transcribe.backend == "local":
+        segs, words = local_transcribe(job.audio, app.local_model, prompt)
+        parts = [(0.0, segs, words)]
+        backend = f"local:{app.local_model}"
+    else:
+        if not os.environ.get("GROQ_API_KEY"):
+            raise RuntimeError("GROQ_API_KEY is not set (see .env.example)")
+        parts = []
+        backend = f"groq:{app.transcribe_model}"
+        chunks = make_chunks(job.audio, job.chunks_dir)
+        for index, (path, offset) in enumerate(chunks):
+            try:
+                segs, words = _chunk_with_retry(path, app.transcribe_model, prompt, index, log)
+            except RateLimitedError:
+                if not app.fallback_to_local:
+                    raise
+                log.warning("Groq rate limit hit at chunk %d; transcribing the rest locally (%s)",
+                            index, app.local_model)
+                backend = "groq+local"
+                for rest_index in range(index, len(chunks)):
+                    rest_path, rest_offset = chunks[rest_index]
+                    segs, words = local_transcribe(rest_path, app.local_model, prompt)
+                    parts.append((rest_offset, segs, words))
+                break
+            parts.append((offset, segs, words))
     segments, words = stitch(parts)
     segments, words = drop_hallucinations(segments, words)
-    return Transcript(backend=f"groq:{app.transcribe_model}", language="en",
-                      duration=job.info.duration, segments=segments, words=words)
+    return Transcript(backend=backend, language="en", duration=job.info.duration,
+                      segments=segments, words=words)
