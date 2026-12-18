@@ -1,0 +1,5 @@
+# Provider and model names, shared by all creators.
+transcribe_model = "whisper-large-v3"
+llm_model = "gemini-flash-latest"   # verify the current free model id in AI Studio
+local_model = "small.en"
+fallback_to_local = true
