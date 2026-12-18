@@ -1,0 +1,41 @@
+# Copy this file to creators/<slug>.toml and fill it in.
+name = "Example Streamer"
+default_layout = "stacked"
+content = "stream"            # talk | stream: sets how aggressively silence is cut
+clip_count = 8
+audio_track = 0               # track to transcribe; point at the mic track if the recording has one
+render_audio_track = 0        # track kept in the clips
+
+[transcribe]
+backend = "groq"              # groq | local
+language = "en"
+vocabulary = "Example Streamer, GTA VI, Vice City"
+
+[dictionary]
+"Vice Siti" = "Vice City"
+
+# Crop boxes in source pixels: [x, y, width, height]. Use `clipper frame` to read them.
+[layout.stacked]
+top = [1520, 40, 360, 270]
+bottom = [240, 0, 1440, 1080]
+top_ratio = 0.33
+
+[layout.split]
+top = [100, 140, 800, 800]
+bottom = [1020, 140, 800, 800]
+
+[layout.center]
+# box = [656, 0, 608, 1080]   # default: centered 9:16 box
+
+[cuts]
+# silence_min = 1.5           # overrides the content default (talk 0.5 s, stream 1.5 s)
+pad = 0.08
+
+[captions]
+font = "Montserrat ExtraBold"
+size = 80
+color = "#FFFFFF"
+highlight = "#FFE500"
+outline = 6
+max_words = 3
+y = 0.62
