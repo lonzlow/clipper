@@ -9,3 +9,4 @@ __pycache__/
 *.tmp
 web/node_modules/
 web/dist/
+web/*.tsbuildinfo
