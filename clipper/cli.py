@@ -12,12 +12,13 @@ from clipper.audio import extract_audio
 from clipper.config import load_app_config, load_creator, load_env
 from clipper.aiedit import ai_edit
 from clipper.fetch import download_drive, drive_file_id, is_url
-from clipper.job import Job, atomic_write_text, create_job, load_job
-from clipper.models import Timeline, Transcript, TimelineError, check_timeline, load_timeline
+from clipper.job import Job, atomic_write_text, backup_timeline, create_job, load_job
+from clipper.models import Timeline, Transcript, TimelineError, check_timeline, load_timeline, save_timeline
 from clipper.pick import pick as pick_step
 from clipper.probe import grab_frame, probe
 from clipper.render import RenderError, render_clip
 from clipper.report import write_reports
+from clipper.tighten import propose
 from clipper.transcribe import RateLimitedError
 from clipper.transcribe import transcribe as transcribe_step
 
@@ -132,6 +133,40 @@ def cmd_edit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tighten(args: argparse.Namespace) -> int:
+    root = project_root()
+    load_env(root / ".env")
+    job = load_job(Path(args.job))
+    creator = load_creator(job.creator, root)
+    app = load_app_config(root)
+    log = job_logger(job)
+    tl = load_timeline(job.timeline)
+    idx = next((i for i, c in enumerate(tl.clips) if c.id == args.clip), None)
+    if idx is None:
+        raise RuntimeError(f"no such clip id: {args.clip}")
+    old = tl.clips[idx]
+    transcript = _load_transcript(job)
+    try:
+        new, reason = propose(old, transcript, app, root, log)
+    except ValueError as e:
+        raise RuntimeError(f"AI tighten proposal rejected: {e}") from e
+    print(f"{old.id}: {timecode.fmt(old.start)} → {timecode.fmt(old.end)}  ==>  "
+          f"{timecode.fmt(new.start)} → {timecode.fmt(new.end)}")
+    for c in new.ai_cuts:
+        print(f"  cut {timecode.fmt(c.start)} → {timecode.fmt(c.end)} ({c.reason})")
+    print(f"  reason: {reason}")
+    if not args.apply:
+        print("not saved. Run again with --apply to keep it, then render the clip.")
+        return 0
+    tl.clips[idx] = new
+    if job.timeline.exists():
+        backup_timeline(job.timeline)
+    save_timeline(tl, job.timeline)
+    write_reports(job, tl, transcript, creator)
+    print(f"saved. Render it with: clipper render {job.dir} --clip {old.id}")
+    return 0
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     root = project_root()
     job = load_job(Path(args.job))
@@ -188,6 +223,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="redo the AI edits (hand edits are kept)")
     p.set_defaults(func=cmd_edit)
 
+    p = sub.add_parser("tighten", help="ask AI for a tighter start, end and cuts for one clip")
+    p.add_argument("job")
+    p.add_argument("--clip", required=True, help="clip id, e.g. c03")
+    p.add_argument("--apply", action="store_true", help="save the proposal (a backup is kept)")
+    p.set_defaults(func=cmd_tighten)
+
     p = sub.add_parser("render", help="render clips from a job's timeline.json (no network)")
     p.add_argument("job", help="job folder, e.g. jobs/juan-raw")
     p.add_argument("--clip", action="append", help="clip id to render (repeatable); default: enabled clips")
@@ -203,6 +244,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
