@@ -151,6 +151,7 @@ def ai_edit(job: Job, tl: Timeline, transcript: Transcript, app: AppConfig, root
     atomic_write_text(job.dir / "edits.raw.json", text)
 
     by_id = {c.id: c for c in targets}
+    changed = False
     for ce in batch.clips:
         clip = by_id.get(ce.id)
         if clip is None:
@@ -159,11 +160,13 @@ def ai_edit(job: Job, tl: Timeline, transcript: Transcript, app: AppConfig, root
         for note in apply_edits(clip, ce, transcript.words):
             log.info("ai edit: %s", note)
         applied[clip.id] = _state_hash(clip)
+        changed = True
         log.info("ai edit %s: %d cut(s), %d word fix(es), %d emphasis", clip.id, len(clip.ai_cuts),
                  len(clip.word_fixes), len(clip.emphasis))
 
-    if job.timeline.exists():
-        backup_timeline(job.timeline)
-    save_timeline(tl, job.timeline)
+    if changed:
+        if job.timeline.exists():
+            backup_timeline(job.timeline)
+        save_timeline(tl, job.timeline)
     atomic_write_text(state_path, json.dumps({"applied": applied}, indent=2) + "\n")
     return tl

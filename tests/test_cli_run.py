@@ -6,6 +6,7 @@ import pytest
 
 import clipper.pick as pk
 import clipper.cli as cli
+from clipper.aiedit import EditBatch
 from clipper.cli import main
 from clipper.models import Candidate, Candidates, Segment, Transcript, Word
 
@@ -34,6 +35,7 @@ def test_run_end_to_end_with_caching(lavfi_video, tmp_path, monkeypatch):
     (tmp_path / "fonts").mkdir()
     (tmp_path / "prompts").mkdir()
     shutil.copy(ROOT / "prompts" / "pick.md", tmp_path / "prompts" / "pick.md")
+    shutil.copy(ROOT / "prompts" / "edit.md", tmp_path / "prompts" / "edit.md")
     (tmp_path / ".env").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
@@ -44,13 +46,16 @@ def test_run_end_to_end_with_caching(lavfi_video, tmp_path, monkeypatch):
         transcribe_calls.append(1)
         return _transcript()
 
-    def fake_llm(prompt, model, log):
-        llm_calls.append(1)
+    def fake_llm(prompt, model, log, schema=None):
+        if schema is EditBatch:           # the AI edit pass: no edits proposed
+            return EditBatch(clips=[]).model_dump_json()
+        llm_calls.append(1)               # clip picking
         log.info("llm attempt 1")
         return _cands().model_dump_json()
 
     monkeypatch.setattr(cli, "transcribe_step", fake_transcribe)
     monkeypatch.setattr(pk, "call_llm", fake_llm)
+    monkeypatch.setattr("clipper.aiedit.call_llm", fake_llm)
 
     assert main(["run", str(video), "--creator", "juan"]) == 0
     job = next((tmp_path / "jobs").iterdir())
