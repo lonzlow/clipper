@@ -41,7 +41,7 @@ def _clean(text: str) -> str:
 
 
 def write_ass(words: list[Word], cfg: CaptionCfg, path: Path,
-              width: int = 1080, height: int = 1920) -> None:
+              width: int = 1080, height: int = 1920, emphasis: frozenset[float] = frozenset()) -> None:
     base = ass_color(cfg.color)
     hi = ass_color(cfg.highlight)
     lines = [
@@ -69,6 +69,9 @@ def write_ass(words: list[Word], cfg: CaptionCfg, path: Path,
             parts = []
             for j, w in enumerate(card):
                 text = _clean(w.word)
+                if w.start in emphasis:
+                    s = cfg.emphasis_scale
+                    text = f"{{\\fscx{s}\\fscy{s}}}{text}{{\\fscx100\\fscy100}}"
                 parts.append(f"{{\\c{hi}}}{text}{{\\c{base}}}" if j == k else text)
             lines.append(f"Dialogue: 0,{ass_time(active.start)},{ass_time(end)},Default,,0,0,0,,"
                          f"{pos}{' '.join(parts)}")

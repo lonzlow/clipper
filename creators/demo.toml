@@ -1,0 +1,19 @@
+# Minimal creator for a single-camera talk video. Used for demos and the live smoke test.
+name = "Demo Talk"
+default_layout = "center"
+content = "talk"
+clip_count = 3
+
+[transcribe]
+backend = "groq"
+language = "en"
+vocabulary = ""
+
+[captions]
+font = "Arial Black"
+size = 80
+color = "#FFFFFF"
+highlight = "#FFE500"
+outline = 6
+max_words = 3
+y = 0.62

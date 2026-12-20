@@ -117,23 +117,27 @@ def render_clip(job: Job, clip: Clip, timeline: Timeline, creator: CreatorConfig
     words = clip_words(transcript, clip.start, clip.end, creator.dictionary, clip.word_fixes)
     content = clip.content or creator.content
     cuts = cut_list(words, clip.start, clip.end, content, silence_min=creator.cuts.silence_min,
-                    keep=clip.keep, extra_cuts=clip.extra_cuts, pad=creator.cuts.pad)
+                    keep=clip.keep, extra_cuts=clip.extra_cuts, pad=creator.cuts.pad,
+                    ai_cuts=[(c.start, c.end, c.reason) for c in clip.ai_cuts])
     ranges = keep_ranges(clip.start, clip.end, cuts)
     if not ranges:
         raise RenderError(f"clip {clip.id} has nothing left after cuts")
     total = sum(b - a for a, b in ranges)
 
     caption_words = []
+    emphasis_out: set[float] = set()
     for w in words:
         s = remap(w.start, clip.start, cuts)
         if s is None:
             continue
         e = min(s + (w.end - w.start), total)
         caption_words.append(w.model_copy(update={"start": s, "end": e}))
+        if any(abs(w.start - t) <= 0.02 for t in clip.emphasis):
+            emphasis_out.add(s)
 
     job.clips_dir.mkdir(parents=True, exist_ok=True)
     ass_path = job.clips_dir / f"{clip.id}.ass"
-    write_ass(caption_words, creator.captions, ass_path)
+    write_ass(caption_words, creator.captions, ass_path, emphasis=frozenset(emphasis_out))
 
     layout = clip.layout or timeline.default_layout
     check_boxes(layout, creator.layout, job.info.width, job.info.height)

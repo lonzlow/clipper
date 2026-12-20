@@ -7,6 +7,8 @@ import os
 import time
 from pathlib import Path
 
+from pydantic import BaseModel
+
 from clipper import timecode
 from clipper.audio import loudness_spikes
 from clipper.job import Job, atomic_write_text, backup_timeline
@@ -38,7 +40,7 @@ def build_prompt(transcript: Transcript, spikes: list[float], template: str) -> 
     return template.replace("{transcript}", body)
 
 
-def call_llm(prompt: str, model: str, log: logging.Logger) -> str:
+def call_llm(prompt: str, model: str, log: logging.Logger, schema: type[BaseModel] = Candidates) -> str:
     if not os.environ.get("GEMINI_API_KEY"):
         raise RuntimeError("GEMINI_API_KEY is not set (see .env.example)")
     from google import genai
@@ -53,10 +55,10 @@ def call_llm(prompt: str, model: str, log: logging.Logger) -> str:
             resp = client.models.generate_content(
                 model=model,
                 contents=prompt,
-                config={"response_mime_type": "application/json", "response_schema": Candidates},
+                config={"response_mime_type": "application/json", "response_schema": schema},
             )
             text = resp.text or ""
-            Candidates.model_validate_json(text)
+            schema.model_validate_json(text)
             return text
         except (ValidationError, genai_errors.APIError) as e:
             last = e

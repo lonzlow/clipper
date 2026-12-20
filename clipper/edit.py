@@ -17,14 +17,14 @@ SILENCE_DEFAULTS = {"talk": 0.5, "stream": 1.5}
 ISOLATION_GAP = 0.25
 MIN_REMAINING = 10.0
 MERGE_GAP = 0.05
-_RANK = {"silence": 0, "filler": 1, "manual": 2}
+_RANK = {"silence": 0, "filler": 1, "ai": 2, "manual": 3}
 
 
 @dataclass(frozen=True)
 class Cut:
     start: float
     end: float
-    kind: Literal["silence", "filler", "manual"]
+    kind: Literal["silence", "filler", "ai", "manual"]
     text: str = ""
 
 
@@ -74,7 +74,8 @@ def _filler_cuts(ws: list[Word], start: float, end: float, content: Content) -> 
 def cut_list(words: list[Word], start: float, end: float, content: Content,
              silence_min: float | None = None, keep: list[float] = (),
              extra_cuts: list[tuple[float, float]] = (), pad: float = 0.08,
-             min_remaining: float = MIN_REMAINING) -> list[Cut]:
+             min_remaining: float = MIN_REMAINING,
+             ai_cuts: list[tuple[float, float, str]] = ()) -> list[Cut]:
     smin = silence_min if silence_min is not None else SILENCE_DEFAULTS[content]
     ws = sorted(words, key=lambda w: w.start)
 
@@ -93,12 +94,14 @@ def cut_list(words: list[Word], start: float, end: float, content: Content,
     # Keep: undo an automatic cut that starts at one of these times.
     fillers = [c for c in fillers if not any(abs(c.start - k) <= 0.02 for k in keep)]
     silence = [c for c in silence if not any(abs(c.start - k) <= 0.02 for k in keep)]
+    ai = [Cut(a, b, "ai", reason) for a, b, reason in ai_cuts
+          if not any(abs(a - k) <= 0.02 for k in keep)]
 
-    cuts = _merge(silence + fillers)
+    cuts = _merge(silence + fillers + ai)
     remaining = (end - start) - sum(c.end - c.start for c in cuts)
     if remaining < min_remaining and silence:
         # Mostly-silent clip (e.g. a gameplay hype moment): keep the silence.
-        cuts = _merge(fillers)
+        cuts = _merge(fillers + ai)
 
     manual = [Cut(a, b, "manual") for a, b in extra_cuts]
     clamped = [Cut(max(start, c.start), min(end, c.end), c.kind, c.text)

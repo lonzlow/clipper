@@ -70,6 +70,12 @@ class Candidates(BaseModel):
 Time = Annotated[float, BeforeValidator(timecode.parse)]
 
 
+class AiCut(BaseModel):
+    start: Time
+    end: Time
+    reason: Literal["false_start", "repeat", "ramble"]
+
+
 class Clip(BaseModel):
     id: str
     enabled: bool = True
@@ -84,6 +90,16 @@ class Clip(BaseModel):
     keep: list[Time] = Field(default_factory=list)
     extra_cuts: list[tuple[Time, Time]] = Field(default_factory=list)
     word_fixes: dict[float, str] = Field(default_factory=dict)
+    ai_cuts: list[AiCut] = Field(default_factory=list)
+    emphasis: list[Time] = Field(default_factory=list)
+
+    @field_serializer("ai_cuts")
+    def _ser_ai_cuts(self, v: list[AiCut]) -> list[dict]:
+        return [{"start": timecode.fmt(c.start), "end": timecode.fmt(c.end), "reason": c.reason} for c in v]
+
+    @field_serializer("emphasis")
+    def _ser_emphasis(self, v: list[float]) -> list[str]:
+        return [timecode.fmt(x) for x in v]
 
     @field_validator("end")
     @classmethod
@@ -225,6 +241,7 @@ class CaptionCfg(BaseModel):
     outline: int = 6
     max_words: int = 3
     y: float = 0.62
+    emphasis_scale: int = 115  # percent size for AI-emphasised words
 
 
 class CreatorConfig(BaseModel):

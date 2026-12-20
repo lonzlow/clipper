@@ -8,11 +8,17 @@ from clipper.timecode import fmt
 from clipper.words import clip_words
 
 
+def _nearest_word(tr: Transcript, t: float) -> str:
+    w = min(tr.words, key=lambda w: abs(w.start - t), default=None)
+    return w.word if w and abs(w.start - t) <= 0.02 else "?"
+
+
 def _clip_block(clip: Clip, tl: Timeline, tr: Transcript, creator: CreatorConfig) -> str:
     words = clip_words(tr, clip.start, clip.end, creator.dictionary, clip.word_fixes)
     content = clip.content or creator.content
     cuts = cut_list(words, clip.start, clip.end, content, silence_min=creator.cuts.silence_min,
-                    keep=clip.keep, extra_cuts=clip.extra_cuts, pad=creator.cuts.pad)
+                    keep=clip.keep, extra_cuts=clip.extra_cuts, pad=creator.cuts.pad,
+                    ai_cuts=[(c.start, c.end, c.reason) for c in clip.ai_cuts])
 
     def in_cut(w) -> bool:
         mid = (w.start + w.end) / 2
@@ -27,6 +33,14 @@ def _clip_block(clip: Clip, tl: Timeline, tr: Transcript, creator: CreatorConfig
         "",
         f"**Reason:** {clip.reason}",
         "",
+    ]
+    if clip.word_fixes:
+        fixes = ", ".join(f'"{_nearest_word(tr, k)}" → "{v}"' for k, v in sorted(clip.word_fixes.items()))
+        lines += [f"**AI word fixes:** {fixes}", ""]
+    if clip.emphasis:
+        emph = ", ".join(_nearest_word(tr, t) for t in clip.emphasis)
+        lines += [f"**Emphasis (AI):** {emph}", ""]
+    lines += [
         spoken,
         "",
         'Cuts (copy a start time into "keep" to undo):',
@@ -36,6 +50,8 @@ def _clip_block(clip: Clip, tl: Timeline, tr: Transcript, creator: CreatorConfig
     for c in cuts:
         if c.kind == "silence":
             lines.append(f"- {fmt(c.start)} → {fmt(c.end)} silence {c.end - c.start:.2f}s")
+        elif c.kind == "ai":
+            lines.append(f"- {fmt(c.start)} → {fmt(c.end)} AI cut ({c.text.replace('_', ' ')})")
         else:
             label = c.kind if c.kind == "manual" else f'filler "{c.text}"'
             lines.append(f"- {fmt(c.start)} → {fmt(c.end)} {label}")

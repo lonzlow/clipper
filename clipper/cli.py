@@ -10,6 +10,7 @@ from pathlib import Path
 from clipper import timecode
 from clipper.audio import extract_audio
 from clipper.config import load_app_config, load_creator, load_env
+from clipper.aiedit import ai_edit
 from clipper.fetch import download_drive, drive_file_id, is_url
 from clipper.job import Job, atomic_write_text, create_job, load_job
 from clipper.models import Timeline, Transcript, TimelineError, check_timeline, load_timeline
@@ -20,7 +21,7 @@ from clipper.report import write_reports
 from clipper.transcribe import RateLimitedError
 from clipper.transcribe import transcribe as transcribe_step
 
-STEPS = ("transcribe", "pick", "render")
+STEPS = ("transcribe", "pick", "edit", "render")
 
 
 def project_root() -> Path:
@@ -91,6 +92,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     started = time.time()
     tl = pick_step(job, args.creator, creator, app, root, log, force="pick" in force)
     log.info("picked clips in %.0fs", time.time() - started)
+    started = time.time()
+    tl = ai_edit(job, tl, transcript, app, root, log, force="edit" in force)
+    log.info("AI edit pass in %.0fs", time.time() - started)
     for warning in check_timeline(tl, job.info.duration):
         log.warning(warning)
     write_reports(job, tl, transcript, creator)
@@ -110,6 +114,21 @@ def cmd_pick(args: argparse.Namespace) -> int:
     tl = pick_step(job, job.creator, creator, app, root, log, force=args.force)
     write_reports(job, tl, _load_transcript(job), creator)
     log.info("timeline and reports written to %s", job.dir)
+    return 0
+
+
+def cmd_edit(args: argparse.Namespace) -> int:
+    root = project_root()
+    load_env(root / ".env")
+    job = load_job(Path(args.job))
+    creator = load_creator(job.creator, root)
+    app = load_app_config(root)
+    log = job_logger(job)
+    tl = load_timeline(job.timeline)
+    transcript = _load_transcript(job)
+    tl = ai_edit(job, tl, transcript, app, root, log, force=args.force)
+    write_reports(job, tl, transcript, creator)
+    log.info("AI edits written to %s and the review", job.timeline.name)
     return 0
 
 
@@ -163,6 +182,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("job")
     p.add_argument("--force", action="store_true", help="replace timeline.json (a backup is kept)")
     p.set_defaults(func=cmd_pick)
+
+    p = sub.add_parser("edit", help="run the AI edit pass again (cuts, word fixes, emphasis)")
+    p.add_argument("job")
+    p.add_argument("--force", action="store_true", help="redo the AI edits (hand edits are kept)")
+    p.set_defaults(func=cmd_edit)
 
     p = sub.add_parser("render", help="render clips from a job's timeline.json (no network)")
     p.add_argument("job", help="job folder, e.g. jobs/juan-raw")
