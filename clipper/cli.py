@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -11,10 +12,10 @@ from clipper import timecode
 from clipper.audio import extract_audio
 from clipper.config import load_app_config, load_creator, load_env
 from clipper.aiedit import ai_edit
+from clipper.pipeline import job_logger, load_transcript as _load_transcript, run_job
 from clipper.fetch import download_drive, drive_file_id, is_url
 from clipper.job import Job, atomic_write_text, backup_timeline, create_job, load_job
 from clipper.models import Timeline, Transcript, TimelineError, check_timeline, load_timeline, save_timeline
-from clipper.pick import pick as pick_step
 from clipper.probe import grab_frame, probe
 from clipper.render import RenderError, render_clip
 from clipper.report import write_reports
@@ -63,46 +64,7 @@ def _render_all(job: Job, tl: Timeline, creator, transcript: Transcript, root: P
 
 def cmd_run(args: argparse.Namespace) -> int:
     root = project_root()
-    load_env(root / ".env")
-    creator = load_creator(args.creator, root)
-    app = load_app_config(root)
-    if is_url(args.video):
-        video = download_drive(drive_file_id(args.video), root / "downloads")
-    else:
-        video = Path(args.video).resolve()
-    job = create_job(video, args.creator, root)
-    log = job_logger(job)
-    force = set(args.force or [])
-    log.info("== job %s from %s", job.dir.name, video.name)
-
-    if "transcribe" in force or not job.audio.exists():
-        started = time.time()
-        extract_audio(video, job.audio, creator.audio_track, job.info)
-        log.info("audio extracted in %.0fs", time.time() - started)
-
-    if "transcribe" in force or not job.transcript.exists():
-        started = time.time()
-        try:
-            transcript = transcribe_step(job, creator, app, log)
-        except RateLimitedError as e:
-            raise RuntimeError(f"{e}; retry later or set fallback_to_local = true in config.toml") from e
-        atomic_write_text(job.transcript, transcript.model_dump_json())
-        log.info("transcribed in %.0fs (%s)", time.time() - started, transcript.backend)
-    transcript = _load_transcript(job)
-
-    started = time.time()
-    tl = pick_step(job, args.creator, creator, app, root, log, force="pick" in force)
-    log.info("picked clips in %.0fs", time.time() - started)
-    started = time.time()
-    tl = ai_edit(job, tl, transcript, app, root, log, force="edit" in force)
-    log.info("AI edit pass in %.0fs", time.time() - started)
-    for warning in check_timeline(tl, job.info.duration):
-        log.warning(warning)
-    write_reports(job, tl, transcript, creator)
-
-    enabled = [c for c in tl.clips if c.enabled]
-    _render_all(job, tl, creator, transcript, root, enabled, args.draft, log)
-    log.info("done: %d clip(s) in %s", len(enabled), job.clips_dir)
+    run_job(args.video, args.creator, root, force=set(args.force or []), draft=args.draft)
     return 0
 
 
@@ -115,6 +77,19 @@ def cmd_pick(args: argparse.Namespace) -> int:
     tl = pick_step(job, job.creator, creator, app, root, log, force=args.force)
     write_reports(job, tl, _load_transcript(job), creator)
     log.info("timeline and reports written to %s", job.dir)
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from clipper.api import create_app
+
+    root = project_root()
+    load_env(root / ".env")
+    if not os.environ.get("CLIPPER_API_TOKEN"):
+        raise RuntimeError("set CLIPPER_API_TOKEN in .env first (see .env.example)")
+    uvicorn.run(create_app(root), host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 
@@ -228,6 +203,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clip", required=True, help="clip id, e.g. c03")
     p.add_argument("--apply", action="store_true", help="save the proposal (a backup is kept)")
     p.set_defaults(func=cmd_tighten)
+
+    p = sub.add_parser("serve", help="run the web API on this laptop (for the Vercel page via a tunnel)")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("render", help="render clips from a job's timeline.json (no network)")
     p.add_argument("job", help="job folder, e.g. jobs/juan-raw")
