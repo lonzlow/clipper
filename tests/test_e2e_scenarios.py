@@ -6,6 +6,7 @@ import pytest
 
 import clipper.cli as cli
 import clipper.pick as pk
+import clipper.pipeline as pipeline
 from clipper.models import Candidate, Candidates
 from clipper.probe import probe
 from factories import setup_project, words_every, write_job
@@ -45,7 +46,7 @@ def test_llm_with_no_usable_clips_stops_and_writes_no_timeline(
     monkeypatch.setenv("GROQ_API_KEY", "x")
     setup_project(tmp_path)
     video = lavfi_video("nouse.mp4", seconds=70)
-    monkeypatch.setattr(cli, "transcribe_step", lambda job, c, a, log: words_every(70))
+    monkeypatch.setattr(pipeline, "transcribe_step", lambda job, c, a, log: words_every(70))
     too_short = Candidates(clips=[Candidate(start="00:00:05", end="00:00:08", hook="h",
                                             reason="r", titles=["a", "b", "c"], score=9)])
     monkeypatch.setattr(pk, "call_llm", lambda prompt, model, log: too_short.model_dump_json())

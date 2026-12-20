@@ -115,3 +115,29 @@ def test_rerender_is_queued_and_runs_in_worker(client, monkeypatch):
             break
         time.sleep(0.05)
     assert status == "done" and calls == ["c01"]
+
+
+def test_tighten_returns_proposal_without_saving(client, monkeypatch):
+    from clipper.models import Clip as ClipModel
+    c, slug, root = client
+    before = c.get(f"/jobs/{slug}/timeline", headers=AUTH).json()
+
+    def fake_propose(clip, transcript, app, root, log):
+        return ClipModel(id=clip.id, start=clip.start + 2, end=clip.end - 3), "drops the slow intro"
+    monkeypatch.setattr(api_mod, "propose", fake_propose)
+
+    r = c.post(f"/jobs/{slug}/clips/c01/tighten", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["start"] == "00:00:02.00" and body["end"] == "00:00:27.00" and body["reason"] == "drops the slow intro"
+    assert c.get(f"/jobs/{slug}/timeline", headers=AUTH).json() == before
+
+
+def test_tighten_surfaces_rejected_proposal_as_400(client, monkeypatch):
+    c, slug, _ = client
+
+    def bad(clip, transcript, app, root, log):
+        raise ValueError("proposed clip is 5 s long; must be 20-60 s")
+    monkeypatch.setattr(api_mod, "propose", bad)
+    r = c.post(f"/jobs/{slug}/clips/c01/tighten", headers=AUTH)
+    assert r.status_code == 400 and "20-60" in r.json()["detail"]

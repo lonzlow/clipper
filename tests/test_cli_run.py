@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import clipper.pick as pk
+import clipper.pipeline as pipeline
 import clipper.cli as cli
 from clipper.aiedit import EditBatch
 from clipper.cli import main
@@ -53,7 +54,7 @@ def test_run_end_to_end_with_caching(lavfi_video, tmp_path, monkeypatch):
         log.info("llm attempt 1")
         return _cands().model_dump_json()
 
-    monkeypatch.setattr(cli, "transcribe_step", fake_transcribe)
+    monkeypatch.setattr(pipeline, "transcribe_step", fake_transcribe)
     monkeypatch.setattr(pk, "call_llm", fake_llm)
     monkeypatch.setattr("clipper.aiedit.call_llm", fake_llm)
 
