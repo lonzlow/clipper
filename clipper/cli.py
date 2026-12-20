@@ -10,6 +10,7 @@ from pathlib import Path
 from clipper import timecode
 from clipper.audio import extract_audio
 from clipper.config import load_app_config, load_creator, load_env
+from clipper.fetch import download_drive, drive_file_id, is_url
 from clipper.job import Job, atomic_write_text, create_job, load_job
 from clipper.models import Timeline, Transcript, TimelineError, check_timeline, load_timeline
 from clipper.pick import pick as pick_step
@@ -61,9 +62,12 @@ def _render_all(job: Job, tl: Timeline, creator, transcript: Transcript, root: P
 def cmd_run(args: argparse.Namespace) -> int:
     root = project_root()
     load_env(root / ".env")
-    video = Path(args.video).resolve()
     creator = load_creator(args.creator, root)
     app = load_app_config(root)
+    if is_url(args.video):
+        video = download_drive(drive_file_id(args.video), root / "downloads")
+    else:
+        video = Path(args.video).resolve()
     job = create_job(video, args.creator, root)
     log = job_logger(job)
     force = set(args.force or [])
@@ -148,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("run", help="full pipeline: audio, transcript, clip picks, render enabled clips")
-    p.add_argument("video", help="local video file (MP4/MKV/MOV)")
+    p.add_argument("video", help="local video file (MP4/MKV/MOV) or a Google Drive link")
     p.add_argument("--creator", required=True, help="creator slug (creators/<slug>.toml)")
     p.add_argument("--force", action="append", choices=STEPS,
                    help="redo a step even if its output exists (repeatable)")

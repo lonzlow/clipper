@@ -45,7 +45,10 @@ Copy-Item creators\example.toml creators\mycreator.toml
 ```powershell
 uv run clipper frame path\to\video.mp4 --at 00:10:00    # save a frame to read crop boxes
 uv run clipper run path\to\video.mp4 --creator mycreator  # full pipeline
+uv run clipper run "https://drive.google.com/file/d/<id>/view" --creator mycreator  # Drive link
 ```
+
+A Drive link must be shared as "Anyone with the link". YouTube links are refused.
 
 Then open `jobs\<job>\review.md` to read each clip's transcript, cuts and hook. Edit `jobs\<job>\timeline.json` (start, end, enabled, `keep`, `extra_cuts`, `word_fixes`) and re-render just the clip you changed:
 

@@ -32,7 +32,7 @@ Target laptop (the minimum this must work on): i5-1135G7, 8 GB RAM, Intel Iris X
 
 - No GUI and no web review page. The CLI and a JSON file are the interface.
 - No face or speaker tracking. Fixed layout presets with crop boxes set per creator (§6.4). Face tracking is a later idea.
-- No downloading from YouTube, Twitch or Facebook links. Local files only.
+- Input is a local file or a Google Drive link to a file shared as "Anyone with the link". YouTube, Twitch and other links are refused (downloading them breaks their terms).
 - No auto-posting to TikTok, Reels or Shorts.
 - No speaker diarization, B-roll, zooms, emojis, sound effects or music.
 - No batch queue or parallel jobs. One video at a time.
@@ -161,7 +161,7 @@ Tested on three sample videos I'm allowed to use (own footage / with permission 
 | Reframing | Layout presets with per-creator crop boxes instead of center-crop + tracking | Claude (you agreed) |
 | No-talk moments | Loudness spike markers in the prompt | Claude (you agreed) |
 | Silence cutting | Per preset: aggressive for talk, gentle for gameplay | Claude (you agreed) |
-| Input | Local files only | Claude (you agreed) |
+| Input | Local files or Google Drive links (Drive only, your choice) | You |
 | Language | English-speaking videos only (Taglish dropped) | You |
 | Hooks/titles language | English, matching the creator's tone | Claude |
 | LLM failure | Retry transport errors ≤3×; continue with fewer clips; fail only on zero | Claude |
