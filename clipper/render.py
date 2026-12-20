@@ -6,10 +6,11 @@ import os
 import subprocess
 from pathlib import Path
 
+from clipper.autocrop import PANEL_ASPECT, analyse_clip, box_around, center_box, decide, panel_box
 from clipper.captions import write_ass
 from clipper.edit import cut_list, keep_ranges, remap
 from clipper.job import Job
-from clipper.models import Clip, CreatorConfig, Layout, LayoutCfg, Timeline, Transcript
+from clipper.models import CenterCfg, Clip, CreatorConfig, Layout, LayoutCfg, SplitCfg, Timeline, Transcript
 from clipper.words import clip_words
 
 OUT_W, OUT_H = 1080, 1920
@@ -112,6 +113,38 @@ def pick_encoder(draft: bool) -> list[str]:
     return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
 
 
+def _layout_for_clip(job: Job, clip: Clip, timeline: Timeline, creator: CreatorConfig) -> tuple[Layout, LayoutCfg]:
+    """Pick the layout and crop boxes for one clip. Auto crop only moves boxes when faces are found;
+    with no faces the configured boxes are used. Set auto_crop = false to always use your boxes."""
+    layout = clip.layout or timeline.default_layout
+    cfg = creator.layout
+    if not creator.auto_crop:
+        return layout, cfg
+    try:
+        per_frame = analyse_clip(job, clip.id, clip.start, clip.end)
+    except RuntimeError:
+        return layout, cfg
+    p = decide(per_frame)
+    w, h = job.info.width, job.info.height
+    if p.mode == "none":
+        return layout, cfg
+    cfg = cfg.model_copy(deep=True)
+    if p.mode == "split":
+        # Two people far apart in a single-camera talk: split screen. Stream layouts are never
+        # switched, because faces inside a game would trigger it.
+        if clip.layout is None and timeline.default_layout == "center" and cfg.split is not None:
+            layout = "split"
+        if layout == "split" and cfg.split is not None:
+            cfg.split = SplitCfg(top=panel_box(p.faces[0], w, h, PANEL_ASPECT),
+                                 bottom=panel_box(p.faces[1], w, h, PANEL_ASPECT))
+    elif layout == "center" and cfg.center.box is None:
+        cfg.center = CenterCfg(box=center_box(p.faces[0], w, h))
+    elif layout == "stacked" and cfg.stacked is not None:
+        tx, ty, tw, th = cfg.stacked.top
+        cfg.stacked = cfg.stacked.model_copy(update={"top": box_around(p.faces[0], w, h, tw, th)})
+    return layout, cfg
+
+
 def render_clip(job: Job, clip: Clip, timeline: Timeline, creator: CreatorConfig,
                 transcript: Transcript, root: Path, draft: bool = False) -> Path:
     words = clip_words(transcript, clip.start, clip.end, creator.dictionary, clip.word_fixes)
@@ -139,12 +172,12 @@ def render_clip(job: Job, clip: Clip, timeline: Timeline, creator: CreatorConfig
     ass_path = job.clips_dir / f"{clip.id}.ass"
     write_ass(caption_words, creator.captions, ass_path, emphasis=frozenset(emphasis_out))
 
-    layout = clip.layout or timeline.default_layout
-    check_boxes(layout, creator.layout, job.info.width, job.info.height)
+    layout, layout_cfg = _layout_for_clip(job, clip, timeline, creator)
+    check_boxes(layout, layout_cfg, job.info.width, job.info.height)
     seek = max(0.0, clip.start - SEEK_LEAD)
     shifted = [(a - seek, b - seek) for a, b in ranges]
     fontsdir = os.path.relpath(root / "fonts", job.clips_dir).replace("\\", "/")
-    graph = build_filter(layout, creator.layout, shifted, job.info.width, job.info.height,
+    graph = build_filter(layout, layout_cfg, shifted, job.info.width, job.info.height,
                          job.info.fps, creator.render_audio_track, ass_path.name, fontsdir, draft)
 
     out = job.clips_dir / (f"{clip.id}.draft.mp4" if draft else f"{clip.id}.mp4")

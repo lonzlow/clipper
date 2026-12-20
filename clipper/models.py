@@ -256,6 +256,7 @@ class CreatorConfig(BaseModel):
     layout: LayoutCfg = Field(default_factory=LayoutCfg)
     cuts: CutsCfg = Field(default_factory=CutsCfg)
     captions: CaptionCfg = Field(default_factory=CaptionCfg)
+    auto_crop: bool = True   # place crop boxes from detected faces; false = use the boxes above exactly
 
 
 class AppConfig(BaseModel):
