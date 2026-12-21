@@ -1,6 +1,9 @@
 """Web API for the clipper page. It runs on your laptop; the page on Vercel reaches it through a tunnel.
-Every route except /health needs `Authorization: Bearer <CLIPPER_API_TOKEN>`. Pipeline jobs and
-re-renders run one at a time, in a single background worker."""
+Every route except /health needs `Authorization: Bearer <CLIPPER_API_TOKEN>`.
+
+Three background workers: pipeline jobs and re-renders run one at a time in `worker`; editor
+preview copies run in `previews`, so a long job does not hold them up. Only a pipeline run blocks
+saving the timeline."""
 from __future__ import annotations
 
 import json
@@ -17,16 +20,20 @@ from typing import Callable
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from clipper import timecode
 from clipper.config import load_app_config, load_creator
 from clipper.fetch import drive_file_id
 from clipper.job import atomic_write_text, backup_timeline, load_job
-from clipper.models import TimelineError, check_timeline, load_timeline, save_timeline
+from clipper.library import list_videos, make_thumb
+from clipper.models import Clip, TimelineError, check_timeline, load_timeline, save_timeline
+from clipper.opener import NotSupported, open_clip
 from clipper.pipeline import load_transcript, render_one, run_job
+from clipper.preview import make_preview, preview_meta
 from clipper.report import write_reports
 from clipper.tighten import propose
+from clipper.view import clip_view
 
 SLUG = re.compile(r"[A-Za-z0-9._-]+")
 CLIP_ID = re.compile(r"c\d{2,}")
@@ -35,7 +42,7 @@ ACTIVE = ("queued", "running")
 
 
 class Worker:
-    """One background thread runs jobs in order. Run status is kept in memory."""
+    """One background thread runs its jobs in order. Run status is kept in memory."""
 
     def __init__(self) -> None:
         self.q: queue.Queue = queue.Queue()
@@ -43,10 +50,11 @@ class Worker:
         self.runs: dict[str, dict] = {}
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def submit(self, fn: Callable[[Callable[[str], None]], None], job: str | None = None) -> str:
+    def submit(self, fn: Callable[[Callable[[str], None]], object], job: str | None = None,
+               kind: str = "pipeline") -> str:
         rid = uuid.uuid4().hex[:12]
         with self.lock:
-            self.runs[rid] = {"status": "queued", "error": None, "job": job}
+            self.runs[rid] = {"status": "queued", "error": None, "job": job, "kind": kind}
         self.q.put((rid, fn))
         return rid
 
@@ -65,9 +73,10 @@ class Worker:
                 self._set(rid, status="failed", error=str(e))
 
     def job_status(self, slug: str) -> dict | None:
+        """Latest pipeline run for a job. Renders and previews do not count."""
         with self.lock:
-            mine = [r for r in self.runs.values() if r["job"] == slug]
-        return mine[-1] if mine else None
+            mine = [r for r in self.runs.values() if r["job"] == slug and r["kind"] == "pipeline"]
+        return dict(mine[-1]) if mine else None
 
 
 class NewJob(BaseModel):
@@ -109,6 +118,19 @@ def _range_body(path: Path, request: Request) -> Response:
     return StreamingResponse(chunks(), status_code=status, media_type="video/mp4", headers=headers)
 
 
+def _prepare_preview(d: Path, clip_id: str, root: Path) -> None:
+    job = load_job(d)
+    tl = load_timeline(job.timeline)
+    clip = next((c for c in tl.clips if c.id == clip_id), None)
+    if clip is None:
+        raise ValueError(f"no such clip id: {clip_id}")
+    make_preview(job, tl, clip, load_creator(job.creator, root), root)
+
+
+def _problems(e: ValidationError) -> str:
+    return "; ".join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
+
+
 def create_app(root: Path) -> FastAPI:
     app = FastAPI(title="clipper", version="0.1.0")
     origin = os.environ.get("CLIPPER_WEB_ORIGIN", "")
@@ -116,6 +138,7 @@ def create_app(root: Path) -> FastAPI:
                        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
                        allow_headers=["Authorization", "Content-Type", "Range"])
     worker = Worker()
+    previews = Worker()
     jobs_dir = root / "jobs"
 
     def auth(authorization: str | None = Header(default=None)) -> None:
@@ -130,6 +153,17 @@ def create_app(root: Path) -> FastAPI:
         if not SLUG.fullmatch(slug) or not (jobs_dir / slug / "job.json").exists():
             raise HTTPException(404, "no such job")
         return jobs_dir / slug
+
+    def clip_id_ok(clip_id: str) -> None:
+        if not CLIP_ID.fullmatch(clip_id):
+            raise HTTPException(400, "bad clip id")
+
+    def find_run(rid: str) -> dict | None:
+        for w in (worker, previews):
+            with w.lock:
+                if rid in w.runs:
+                    return dict(w.runs[rid])
+        return None
 
     def summary(d: Path) -> dict:
         data = json.loads((d / "job.json").read_text(encoding="utf-8"))
@@ -154,16 +188,23 @@ def create_app(root: Path) -> FastAPI:
             raise HTTPException(400, str(e)) from e
         if not (root / "creators" / f"{body.creator}.toml").exists():
             raise HTTPException(400, f"no creator file creators/{body.creator}.toml")
-        rid = worker.submit(lambda report: run_job(body.drive_url, body.creator, root, on_job=report))
+
+        def run_then_previews(report: Callable[[str], None]) -> None:
+            job = run_job(body.drive_url, body.creator, root, on_job=report)
+            for clip in load_timeline(job.timeline).clips:
+                if clip.enabled:
+                    previews.submit(lambda _r, cid=clip.id: _prepare_preview(job.dir, cid, root),
+                                    job=job.dir.name, kind="preview")
+
+        rid = worker.submit(run_then_previews)
         return {"id": rid}
 
     @app.get("/runs/{rid}", dependencies=[Depends(auth)])
     def run_status(rid: str) -> dict:
-        with worker.lock:
-            r = worker.runs.get(rid)
+        r = find_run(rid)
         if r is None:
             raise HTTPException(404, "no such run")
-        return dict(r)
+        return r
 
     @app.get("/jobs", dependencies=[Depends(auth)])
     def list_jobs() -> list[dict]:
@@ -171,6 +212,10 @@ def create_app(root: Path) -> FastAPI:
             return []
         dirs = [d for d in jobs_dir.iterdir() if (d / "job.json").exists()]
         return sorted((summary(d) for d in dirs), key=lambda j: j["slug"], reverse=True)
+
+    @app.get("/videos", dependencies=[Depends(auth)])
+    def videos() -> list[dict]:
+        return list_videos(root)
 
     @app.get("/jobs/{slug}", dependencies=[Depends(auth)])
     def get_job(slug: str) -> dict:
@@ -222,20 +267,18 @@ def create_app(root: Path) -> FastAPI:
     @app.post("/jobs/{slug}/clips/{clip_id}/render", status_code=202, dependencies=[Depends(auth)])
     def rerender(slug: str, clip_id: str) -> dict:
         d = job_dir(slug)
-        if not CLIP_ID.fullmatch(clip_id):
-            raise HTTPException(400, "bad clip id")
+        clip_id_ok(clip_id)
         run = worker.job_status(slug)
         if run and run["status"] in ACTIVE:
             raise HTTPException(409, "this job is still running; try again when it finishes")
-        rid = worker.submit(lambda report: render_one(d, clip_id, root), job=slug)
+        rid = worker.submit(lambda report: render_one(d, clip_id, root), job=slug, kind="render")
         return {"id": rid}
 
     @app.post("/jobs/{slug}/clips/{clip_id}/tighten", dependencies=[Depends(auth)])
     def tighten(slug: str, clip_id: str) -> dict:
         """One AI call. Returns the proposal only; the page saves it with PUT /timeline when you accept."""
         d = job_dir(slug)
-        if not CLIP_ID.fullmatch(clip_id):
-            raise HTTPException(400, "bad clip id")
+        clip_id_ok(clip_id)
         run = worker.job_status(slug)
         if run and run["status"] in ACTIVE:
             raise HTTPException(409, "this job is still running; try again when it finishes")
@@ -258,11 +301,84 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/jobs/{slug}/clips/{clip_id}.mp4", dependencies=[Depends(auth)])
     def get_clip(slug: str, clip_id: str, request: Request) -> Response:
         d = job_dir(slug)
-        if not CLIP_ID.fullmatch(clip_id):
-            raise HTTPException(400, "bad clip id")
+        clip_id_ok(clip_id)
         path = d / "clips" / f"{clip_id}.mp4"
         if not path.exists():
             raise HTTPException(404, "clip not rendered yet")
+        return _range_body(path, request)
+
+    @app.post("/jobs/{slug}/clips/{clip_id}/open", dependencies=[Depends(auth)])
+    def open_on_laptop(slug: str, clip_id: str, body: dict) -> dict:
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        target = body.get("target")
+        if target not in ("player", "folder"):
+            raise HTTPException(400, "target must be \"player\" or \"folder\"")
+        clips = (d / "clips").resolve()
+        path = (clips / f"{clip_id}.mp4").resolve()
+        if path.parent != clips or not path.is_file():
+            raise HTTPException(404, "clip not rendered yet")
+        try:
+            open_clip(path, target)
+        except NotSupported as e:
+            raise HTTPException(501, str(e)) from e
+        return {"ok": True}
+
+    @app.get("/jobs/{slug}/clips/{clip_id}/thumb.jpg", dependencies=[Depends(auth)])
+    def thumb(slug: str, clip_id: str) -> Response:
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        if not (d / "clips" / f"{clip_id}.mp4").exists():
+            raise HTTPException(404, "clip not rendered yet")
+        try:
+            path = make_thumb(load_job(d), clip_id)
+        except RuntimeError as e:
+            raise HTTPException(500, str(e)) from e
+        return Response(path.read_bytes(), media_type="image/jpeg")
+
+    @app.post("/jobs/{slug}/clips/{clip_id}/view", dependencies=[Depends(auth)])
+    def view_clip(slug: str, clip_id: str, body: dict) -> dict:
+        """The editor's view of an unsaved clip. Writes nothing."""
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        try:
+            clip = Clip.model_validate(body)
+        except ValidationError as e:
+            raise HTTPException(400, _problems(e)) from e
+        if clip.id != clip_id:
+            raise HTTPException(400, "clip id in the body does not match the URL")
+        job = load_job(d)
+        return clip_view(job, clip, load_creator(job.creator, root), load_transcript(job))
+
+    @app.post("/jobs/{slug}/clips/{clip_id}/preview", status_code=202, dependencies=[Depends(auth)])
+    def make_clip_preview(slug: str, clip_id: str) -> dict:
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        try:
+            tl = load_timeline(load_job(d).timeline)
+        except TimelineError as e:
+            raise HTTPException(400, str(e)) from e
+        if not any(c.id == clip_id for c in tl.clips):
+            raise HTTPException(404, "no such clip")
+        rid = previews.submit(lambda report: _prepare_preview(d, clip_id, root), job=slug, kind="preview")
+        return {"id": rid}
+
+    @app.get("/jobs/{slug}/clips/{clip_id}/preview.json", dependencies=[Depends(auth)])
+    def get_preview_meta(slug: str, clip_id: str) -> dict:
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        meta = preview_meta(load_job(d), clip_id)
+        if meta is None:
+            raise HTTPException(404, "no preview yet")
+        return meta
+
+    @app.get("/jobs/{slug}/clips/{clip_id}/preview.mp4", dependencies=[Depends(auth)])
+    def get_preview_video(slug: str, clip_id: str, request: Request) -> Response:
+        d = job_dir(slug)
+        clip_id_ok(clip_id)
+        path = d / "previews" / f"{clip_id}.mp4"
+        if not path.exists():
+            raise HTTPException(404, "no preview yet")
         return _range_body(path, request)
 
     return app

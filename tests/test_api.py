@@ -141,3 +141,87 @@ def test_tighten_surfaces_rejected_proposal_as_400(client, monkeypatch):
     monkeypatch.setattr(api_mod, "propose", bad)
     r = c.post(f"/jobs/{slug}/clips/c01/tighten", headers=AUTH)
     assert r.status_code == 400 and "20-60" in r.json()["detail"]
+
+
+def _wait(c, rid):
+    import time
+    for _ in range(200):
+        s = c.get(f"/runs/{rid}", headers=AUTH).json()
+        if s["status"] in ("done", "failed"):
+            return s
+        time.sleep(0.02)
+    return s
+
+
+def test_videos_lists_rendered_clips(client):
+    c, slug, _ = client
+    r = c.get("/videos", headers=AUTH)
+    assert r.status_code == 200
+    assert [v["clip"] for v in r.json()] == ["c01"]
+
+
+def test_open_checks_target_clip_and_platform(client, monkeypatch):
+    c, slug, _ = client
+    seen = []
+    monkeypatch.setattr(api_mod, "open_clip", lambda p, t: seen.append((p.name, t)))
+    assert c.post(f"/jobs/{slug}/clips/c01/open", headers=AUTH, json={"target": "player"}).status_code == 200
+    assert seen == [("c01.mp4", "player")]
+    assert c.post(f"/jobs/{slug}/clips/c01/open", headers=AUTH, json={"target": "rm -rf"}).status_code == 400
+    assert c.post(f"/jobs/{slug}/clips/c09/open", headers=AUTH, json={"target": "player"}).status_code == 404
+    assert c.post("/jobs/nope/clips/c01/open", headers=AUTH, json={"target": "player"}).status_code == 404
+
+    def refuse(p, t):
+        raise api_mod.NotSupported("not on Windows")
+    monkeypatch.setattr(api_mod, "open_clip", refuse)
+    assert c.post(f"/jobs/{slug}/clips/c01/open", headers=AUTH, json={"target": "folder"}).status_code == 501
+
+
+def test_view_returns_editor_data_and_rejects_mismatch(client):
+    c, slug, _ = client
+    clip = c.get(f"/jobs/{slug}/timeline", headers=AUTH).json()["clips"][0]
+    r = c.post(f"/jobs/{slug}/clips/c01/view", headers=AUTH, json=clip)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == "c01" and body["final_length"] > 0 and len(body["words"]) == 30
+    other = {**clip, "id": "c02"}
+    assert c.post(f"/jobs/{slug}/clips/c01/view", headers=AUTH, json=other).status_code == 400
+    bad = {**clip, "end": "nonsense"}
+    assert c.post(f"/jobs/{slug}/clips/c01/view", headers=AUTH, json=bad).status_code == 400
+
+
+def test_thumb_is_served_from_the_rendered_clip(client, monkeypatch, tmp_path):
+    c, slug, root = client
+    fake = tmp_path / "t.jpg"
+    fake.write_bytes(b"\xff\xd8jpeg")
+    monkeypatch.setattr(api_mod, "make_thumb", lambda job, cid: fake)
+    r = c.get(f"/jobs/{slug}/clips/c01/thumb.jpg", headers=AUTH)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert c.get(f"/jobs/{slug}/clips/c09/thumb.jpg", headers=AUTH).status_code == 404
+
+
+def test_preview_is_queued_then_served(client, monkeypatch):
+    c, slug, _ = client
+    assert c.get(f"/jobs/{slug}/clips/c01/preview.json", headers=AUTH).status_code == 404
+    made = []
+
+    def fake(d, clip_id, root):
+        made.append(clip_id)
+        (d / "previews").mkdir(exist_ok=True)
+        (d / "previews" / f"{clip_id}.mp4").write_bytes(b"p" * 8)
+        (d / "previews" / f"{clip_id}.json").write_text('{"start": 0, "end": 45, "clip_start": 0, "clip_end": 30, "peaks": []}')
+    monkeypatch.setattr(api_mod, "_prepare_preview", fake)
+    rid = c.post(f"/jobs/{slug}/clips/c01/preview", headers=AUTH).json()["id"]
+    assert _wait(c, rid)["status"] == "done" and made == ["c01"]
+    assert c.get(f"/jobs/{slug}/clips/c01/preview.json", headers=AUTH).json()["end"] == 45
+    assert c.get(f"/jobs/{slug}/clips/c01/preview.mp4", headers=AUTH).content == b"p" * 8
+    assert c.post(f"/jobs/{slug}/clips/c09/preview", headers=AUTH).status_code == 404
+
+
+def test_a_render_does_not_block_saving(client, monkeypatch):
+    import time
+    c, slug, _ = client
+    monkeypatch.setattr(api_mod, "render_one", lambda d, cid, root: time.sleep(1.0))
+    rid = c.post(f"/jobs/{slug}/clips/c01/render", headers=AUTH).json()["id"]
+    tl = c.get(f"/jobs/{slug}/timeline", headers=AUTH).json()
+    assert c.put(f"/jobs/{slug}/timeline", headers=AUTH, json=tl).status_code == 200
+    assert _wait(c, rid)["status"] == "done"

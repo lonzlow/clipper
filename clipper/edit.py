@@ -71,11 +71,11 @@ def _filler_cuts(ws: list[Word], start: float, end: float, content: Content) -> 
     return cuts
 
 
-def cut_list(words: list[Word], start: float, end: float, content: Content,
-             silence_min: float | None = None, keep: list[float] = (),
-             extra_cuts: list[tuple[float, float]] = (), pad: float = 0.08,
+def raw_cuts(words: list[Word], start: float, end: float, content: Content,
+             silence_min: float | None = None, keep: list[float] = (), pad: float = 0.08,
              min_remaining: float = MIN_REMAINING,
              ai_cuts: list[tuple[float, float, str]] = ()) -> list[Cut]:
+    """Automatic cuts before merging, so a page can restore each one. Sorted by start."""
     smin = silence_min if silence_min is not None else SILENCE_DEFAULTS[content]
     ws = sorted(words, key=lambda w: w.start)
 
@@ -97,12 +97,20 @@ def cut_list(words: list[Word], start: float, end: float, content: Content,
     ai = [Cut(a, b, "ai", reason) for a, b, reason in ai_cuts
           if not any(abs(a - k) <= 0.02 for k in keep)]
 
-    cuts = _merge(silence + fillers + ai)
-    remaining = (end - start) - sum(c.end - c.start for c in cuts)
+    cuts = silence + fillers + ai
+    remaining = (end - start) - sum(c.end - c.start for c in _merge(cuts))
     if remaining < min_remaining and silence:
         # Mostly-silent clip (e.g. a gameplay hype moment): keep the silence.
-        cuts = _merge(fillers + ai)
+        cuts = fillers + ai
+    return sorted(cuts, key=lambda c: c.start)
 
+
+def cut_list(words: list[Word], start: float, end: float, content: Content,
+             silence_min: float | None = None, keep: list[float] = (),
+             extra_cuts: list[tuple[float, float]] = (), pad: float = 0.08,
+             min_remaining: float = MIN_REMAINING,
+             ai_cuts: list[tuple[float, float, str]] = ()) -> list[Cut]:
+    cuts = raw_cuts(words, start, end, content, silence_min, keep, pad, min_remaining, ai_cuts)
     manual = [Cut(a, b, "manual") for a, b in extra_cuts]
     clamped = [Cut(max(start, c.start), min(end, c.end), c.kind, c.text)
                for c in _merge(cuts + manual)]

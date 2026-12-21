@@ -52,3 +52,14 @@ def test_keep_ranges_and_remap():
     assert remap(1.5, 0, cuts) == pytest.approx(1.3)
     assert remap(3.0, 0, cuts) == pytest.approx(1.66)
     assert remap(12.5, 10.0, []) == 2.5
+
+
+def test_raw_cuts_and_cut_list_agree():
+    from clipper.edit import raw_cuts
+    words = [W("hi", 0, 1), W("there", 4, 5)]
+    # The clip is mostly silent (1.96 s left of 10 s), so the mostly-silent fallback drops silence.
+    raw = raw_cuts(words, 0, 10, "talk", ai_cuts=[(3.0, 4.2, "repeat")])
+    assert [(round(c.start, 2), c.kind) for c in raw] == [(3.0, "ai")]
+    merged = cut_list(words, 0, 10, "talk", ai_cuts=[(3.0, 4.2, "repeat")])
+    assert all(c.end > c.start for c in merged)
+    assert merged == sorted(merged, key=lambda c: c.start)

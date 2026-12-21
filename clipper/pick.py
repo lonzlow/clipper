@@ -45,9 +45,11 @@ def call_llm(prompt: str, model: str, log: logging.Logger, schema: type[BaseMode
         raise RuntimeError("GEMINI_API_KEY is not set (see .env.example)")
     from google import genai
     from google.genai import errors as genai_errors
+    from google.genai import types
     from pydantic import ValidationError
 
-    client = genai.Client()
+    # shortcut: fixed 2-minute timeout per request; a hung request would otherwise block the job forever
+    client = genai.Client(http_options=types.HttpOptions(timeout=120_000))
     last: Exception | None = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         log.info("llm attempt %d", attempt)

@@ -1,4 +1,4 @@
-import type { JobDetail, JobSummary, Proposal, RunStatus, Timeline } from "./types";
+import type { Clip, JobDetail, JobSummary, Preview, Proposal, RunStatus, Timeline, Video, View } from "./types";
 
 const BASE_KEY = "clipper.apiBase";
 const TOKEN_KEY = "clipper.token";
@@ -48,6 +48,10 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   return res;
 }
 
+async function blobUrl(path: string): Promise<string> {
+  return URL.createObjectURL(await (await request(path)).blob());
+}
+
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return (await request(path, init)).json() as Promise<T>;
 }
@@ -67,6 +71,25 @@ export const api = {
     json<{ id: string }>(`/jobs/${slug}/clips/${clipId}/render`, { method: "POST" }),
   tighten: (slug: string, clipId: string) =>
     json<Proposal>(`/jobs/${slug}/clips/${clipId}/tighten`, { method: "POST" }),
+  videos: () => json<Video[]>("/videos"),
+  openClip: (slug: string, clipId: string, target: "player" | "folder") =>
+    json<{ ok: boolean }>(`/jobs/${slug}/clips/${clipId}/open`, { method: "POST", body: JSON.stringify({ target }) }),
+  thumbUrl: (slug: string, clipId: string) => blobUrl(`/jobs/${slug}/clips/${clipId}/thumb.jpg`),
+  view: (slug: string, clip: Clip) =>
+    json<View>(`/jobs/${slug}/clips/${clip.id}/view`, { method: "POST", body: JSON.stringify(clip) }),
+  preparePreview: (slug: string, clipId: string) =>
+    json<{ id: string }>(`/jobs/${slug}/clips/${clipId}/preview`, { method: "POST" }),
+  previewMeta: async (slug: string, clipId: string): Promise<Preview | null> => {
+    try {
+      return await json<Preview>(`/jobs/${slug}/clips/${clipId}/preview.json`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  previewUrl: (slug: string, clipId: string) => blobUrl(`/jobs/${slug}/clips/${clipId}/preview.mp4`),
+  downloadClip: async (slug: string, clipId: string): Promise<Blob> =>
+    (await request(`/jobs/${slug}/clips/${clipId}.mp4`)).blob(),
   clipUrl: async (slug: string, clipId: string): Promise<string> => {
     const blob = await (await request(`/jobs/${slug}/clips/${clipId}.mp4`)).blob();
     return URL.createObjectURL(blob);

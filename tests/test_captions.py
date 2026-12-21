@@ -31,3 +31,13 @@ def test_write_ass(tmp_path):
     assert "&H0000E5FF" in lines[1] and "did" in lines[1]
     write_ass([], CaptionCfg(), p)
     assert "Dialogue:" not in p.read_text(encoding="utf-8")
+
+
+def test_hidden_words_are_not_written(tmp_path):
+    words = [Word(start=0, end=0.4, word="keep"), Word(start=0.4, end=0.8, word=""),
+             Word(start=0.8, end=1.2, word="this")]
+    out = tmp_path / "a.ass"
+    write_ass(words, CaptionCfg(), out)
+    lines = [l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue")]
+    assert len(lines) == 2
+    assert "keep" in "".join(lines) and "this" in "".join(lines)

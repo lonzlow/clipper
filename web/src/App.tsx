@@ -1,32 +1,61 @@
 import { useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
+import { Editor } from "./Editor";
 import { JobList } from "./JobList";
-import { JobView } from "./JobView";
 import { SettingsDialog } from "./Settings";
+import { Videos } from "./Videos";
 import { loadSettings } from "./api";
 
+export type Route = { view: "jobs" } | { view: "videos" } | { view: "job"; slug: string };
+
+function routeFromUrl(): Route {
+  const p = new URLSearchParams(location.search);
+  const job = p.get("job");
+  if (job) return { view: "job", slug: job };
+  if (p.get("view") === "videos") return { view: "videos" };
+  return { view: "jobs" };
+}
+
+function urlFor(r: Route): string {
+  if (r.view === "job") return `?job=${encodeURIComponent(r.slug)}`;
+  if (r.view === "videos") return "?view=videos";
+  return location.pathname;
+}
+
 export function App() {
-  const [slug, setSlug] = useState<string | null>(() => new URLSearchParams(location.search).get("job"));
+  const [route, setRoute] = useState<Route>(routeFromUrl);
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const s = loadSettings();
     return !s.base || !s.token;
   });
 
   useEffect(() => {
-    const url = slug ? `?job=${encodeURIComponent(slug)}` : location.pathname;
-    history.replaceState(null, "", url);
-  }, [slug]);
+    history.replaceState(null, "", urlFor(route));
+  }, [route]);
+
+  const current = route.view;
+  const go = (r: Route) => setRoute(r);
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="app">
         <header className="topbar">
-          <button className="wordmark" onClick={() => setSlug(null)}>Clipper</button>
+          <button className="wordmark" onClick={() => go({ view: "jobs" })}>Clipper</button>
+          <nav className="nav">
+            <button className="nav-link" aria-current={current !== "videos" ? "page" : undefined}
+              onClick={() => go({ view: "jobs" })}>Jobs</button>
+            <button className="nav-link" aria-current={current === "videos" ? "page" : undefined}
+              onClick={() => go({ view: "videos" })}>Videos</button>
+          </nav>
           <button className="btn ghost" onClick={() => setSettingsOpen(true)}>Connection</button>
         </header>
-        <main className="main">
-          {slug ? <JobView slug={slug} onBack={() => setSlug(null)} /> : <JobList onOpen={setSlug} />}
+        <main className={route.view === "job" ? "main main-editor" : "main"}>
+          {route.view === "job" && (
+            <Editor slug={route.slug} onBack={() => go({ view: "jobs" })} />
+          )}
+          {route.view === "videos" && <Videos onGoJobs={() => go({ view: "jobs" })} />}
+          {route.view === "jobs" && <JobList onOpen={(slug) => go({ view: "job", slug })} />}
         </main>
         {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
         <Toaster theme="dark" position="bottom-right" />

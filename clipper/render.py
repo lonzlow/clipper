@@ -8,6 +8,7 @@ from pathlib import Path
 
 from clipper.autocrop import PANEL_ASPECT, analyse_clip, box_around, center_box, decide, panel_box
 from clipper.captions import write_ass
+from clipper.clipstate import write_snapshot
 from clipper.edit import cut_list, keep_ranges, remap
 from clipper.job import Job
 from clipper.models import CenterCfg, Clip, CreatorConfig, Layout, LayoutCfg, SplitCfg, Timeline, Transcript
@@ -188,4 +189,6 @@ def render_clip(job: Job, clip: Clip, timeline: Timeline, creator: CreatorConfig
     if res.returncode != 0:
         tail = "\n".join(res.stderr.splitlines()[-20:])
         raise RenderError(f"ffmpeg failed for clip {clip.id}:\n{tail}")
+    if not draft:
+        write_snapshot(job, clip)
     return out

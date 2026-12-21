@@ -46,3 +46,24 @@ export type Proposal = {
   ai_cuts: Cut[];
   reason: string;
 };
+
+export type Ref =
+  | { type: "keep"; value: number }
+  | { type: "ai"; start: number; end: number }
+  | { type: "manual"; start: number; end: number };
+
+export type ViewPart = { kind: string; start: number; end: number; ref: Ref; text: string };
+export type ViewCut = { start: number; end: number; kind: string; text: string; parts: ViewPart[] };
+export type ViewWord = { start: number; end: number; text: string; original: string; cut: boolean; hidden: boolean };
+export type View = { id: string; start: number; end: number; words: ViewWord[]; cuts: ViewCut[]; final_length: number };
+export type Preview = { clip_start: number; clip_end: number; start: number; end: number; peaks: number[] };
+export type Video = {
+  job: string;
+  clip: string;
+  source: string;
+  title: string;
+  length: number;
+  size: number;
+  rendered_at: number;
+  stale: boolean | null;
+};

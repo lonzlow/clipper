@@ -42,6 +42,7 @@ def _clean(text: str) -> str:
 
 def write_ass(words: list[Word], cfg: CaptionCfg, path: Path,
               width: int = 1080, height: int = 1920, emphasis: frozenset[float] = frozenset()) -> None:
+    words = [w for w in words if w.word.strip()]  # hidden words (edited to "") are not captioned
     base = ass_color(cfg.color)
     hi = ass_color(cfg.highlight)
     lines = [
