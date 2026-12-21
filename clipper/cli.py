@@ -117,7 +117,7 @@ def cmd_app(args: argparse.Namespace) -> int:
     root = project_root()
     refresh_path()
     url = f"http://127.0.0.1:{args.port}"
-    page = f"{url}/#token={ensure_token(root)}"
+    page = f"{url}/app/#token={ensure_token(root)}"
     if _is_clipper(url):
         print("Clipper is already running. Opening it.")
         webbrowser.open(page)

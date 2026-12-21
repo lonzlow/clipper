@@ -12,7 +12,7 @@ def build(out: Path) -> list[str]:
     paths += sorted((ROOT / "clipper").glob("*.py")) + sorted((ROOT / "prompts").glob("*.md"))
     paths += sorted(p for p in (ROOT / "web" / "dist").rglob("*") if p.is_file())
     names = [p.relative_to(ROOT).as_posix() for p in paths]
-    if "web/dist/index.html" not in names:
+    if "web/dist/index.html" not in names or "web/dist/app/index.html" not in names:
         raise SystemExit("web/dist is missing; the web build failed")
     out.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

@@ -4,10 +4,340 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <title>Clipper</title>
+    <meta name="theme-color" content="#0c0c0b" />
+    <title>Clipper: turn long videos into clips worth posting</title>
+    <meta name="description" content="Clipper finds the strongest moments in a podcast, stream or video, cuts the dead air, adds captions and renders 9:16 clips on your own computer." />
+    <meta property="og:title" content="Clipper: turn long videos into clips worth posting" />
+    <meta property="og:description" content="Find the moments, cut the dead air, add captions and render vertical clips on your own computer." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23f2f2ee'/%3E%3Cpath d='M6 4.5l5.5 3.5L6 11.5z' fill='%230c0c0b'/%3E%3C/svg%3E" />
+    <link rel="preload" href="/fonts/lora-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/landing.css" />
+    <!-- Old links to the app (/?job=… or /?view=…) move to /app/ and keep their query. -->
+    <script>
+      if (/[?&](job|view)=/.test(location.search)) location.replace("/app/" + location.search + location.hash);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header class="nav">
+      <div class="nav-in">
+        <a class="brand" href="/" aria-label="Clipper home">Clipper</a>
+        <nav class="links" aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#how">How it works</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/lonzlow/clipper">GitHub</a>
+          <a class="btn btn-light" href="#install">Install</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <h1 id="hero-title">Turn long videos into clips worth posting</h1>
+        <p class="lede">Clipper finds the strongest moments in a podcast, stream or video, cuts the dead air, adds captions and renders vertical 9:16 clips. It runs on your own computer.</p>
+        <div class="actions">
+          <a class="btn btn-light" href="#install">Install for Windows
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="#how">See how it works</a>
+        </div>
+        <p class="fine">Windows 10 and 11. English videos. Free to run.</p>
+
+        <div class="cmd" id="install">
+          <code>irm https://clipper-lake.vercel.app/install.ps1 | iex</code>
+          <button class="copy" type="button" data-copy="irm https://clipper-lake.vercel.app/install.ps1 | iex" aria-label="Copy the install command">Copy</button>
+        </div>
+        <p class="fine">Paste it into PowerShell. Clipper installs what it needs and adds a desktop shortcut.</p>
+
+        <div class="frame" aria-hidden="true">
+          <div class="frame-top">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="frame-title">episode-12.mp4</span>
+            <span class="spacer"></span>
+            <span class="mini on">Render clip</span>
+          </div>
+          <div class="frame-body">
+            <div class="clips">
+              <div class="clip on"><b>c01 <span>9</span></b><small>Why most podcast clips die in the first three seconds</small></div>
+              <div class="clip"><b>c02 <span>8</span></b><small>The mistake that cost us our first client</small></div>
+              <div class="clip"><b>c03 <span>7</span></b><small>Two questions to ask before you hit record</small></div>
+              <div class="clip"><b>c04 <span>6</span></b><small>What nobody tells you about editing a stream</small></div>
+            </div>
+            <div class="stage">
+              <div class="phone">
+                <p class="caption">The mistake was <mark>starting</mark> with the setup</p>
+              </div>
+            </div>
+            <div class="side">
+              <div class="tabs"><span class="on">Captions</span><span>Details</span></div>
+              <div class="words">
+                <span>The</span><span>mistake</span><span>was</span><span class="sel">starting</span><span>with</span><span>the</span><span>setup</span>
+              </div>
+              <div class="quick">
+                <span class="mini">Re-render</span>
+                <span class="mini">Tighten with AI</span>
+              </div>
+            </div>
+          </div>
+          <div class="timeline">
+            <div class="wave" data-bars="84"></div>
+            <div class="cut" style="left: 22%; width: 9%"></div>
+            <div class="cut" style="left: 58%; width: 6%"></div>
+            <div class="playhead" style="left: 40%"></div>
+            <div class="meta"><span>00:12.4</span><span>Clip 00:57.6</span><span>00:58.0</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="features section" id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="features-title">From raw recording to posted clip, in one run</h2>
+            <p class="lede">Clipper does the slow steps. You review the picks, fix the edges and post.</p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature">
+              <h3>Finds the moments</h3>
+              <p>Gemini reads the transcript and proposes 20 to 60 second clips, each with a hook and a reason.</p>
+            </article>
+            <article class="feature">
+              <h3>Writes down every word</h3>
+              <p>Groq's Whisper model transcribes the audio, with a timestamp on every word.</p>
+            </article>
+            <article class="feature">
+              <h3>Cuts the dead air</h3>
+              <p>Long silences go, along with false starts, repeated words and rambling that the AI flags.</p>
+            </article>
+            <article class="feature">
+              <h3>Crops to vertical</h3>
+              <p>Finds the faces on screen and frames each clip at 9:16, fixed for the length of that clip.</p>
+            </article>
+            <article class="feature">
+              <h3>Burns in captions</h3>
+              <p>Word-by-word captions in the style you pick, drawn onto the video itself.</p>
+            </article>
+            <article class="feature">
+              <h3>Trims and splits</h3>
+              <p>Drag the start and end on a timeline, split a clip, and restore any section you want back.</p>
+            </article>
+            <article class="feature">
+              <h3>Fixes captions</h3>
+              <p>Click a word to correct it, emphasise it or hide it. The preview updates straight away.</p>
+            </article>
+            <article class="feature">
+              <h3>Titles and hooks</h3>
+              <p>A review file lists each clip's title, hook and reason, ready to paste into your post.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="how wrap" id="how" aria-labelledby="how-title">
+        <h2 class="visually-hidden" id="how-title">How it works</h2>
+        <div class="row">
+          <div class="row-text">
+            <h3>Start from the picks, not a blank timeline</h3>
+            <p>Clipper proposes several candidate clips per video, each scored and labelled. Keep the ones you like, switch the rest off and re-render any clip after a change.</p>
+          </div>
+          <div class="row-mock" aria-hidden="true">
+            <div class="pick">
+              <div class="pick-row on"><span class="tick"></span><div class="t"><b>Why most podcast clips die early</b><small>0:42 to 1:13 · hook first</small></div><span class="score">9</span></div>
+              <div class="pick-row on"><span class="tick"></span><div class="t"><b>The mistake that cost us a client</b><small>12:04 to 12:51 · clear story</small></div><span class="score">8</span></div>
+              <div class="pick-row"><span class="tick"></span><div class="t"><b>Two questions before you record</b><small>21:30 to 22:02 · short and direct</small></div><span class="score">7</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row flip">
+          <div class="row-text">
+            <h3>Adjust the edges on a timeline</h3>
+            <p>Scrub the waveform, nudge the handles a tenth of a second at a time with the arrow keys, and see every cut before you render.</p>
+          </div>
+          <div class="row-mock" aria-hidden="true">
+            <div class="timeline" style="border: 1px solid var(--line); border-radius: 12px;">
+              <div class="wave" data-bars="64"></div>
+              <div class="cut" style="left: 14%; width: 11%"></div>
+              <div class="cut" style="left: 66%; width: 7%"></div>
+              <div class="playhead" style="left: 46%"></div>
+              <div class="meta"><span>Start 00:00.0</span><span>Length 00:57.6</span><span>End 00:57.6</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <h3>Find every finished clip in one place</h3>
+            <p>The Videos page lists every render across your jobs. Play a clip, open its folder, or download the MP4 for posting.</p>
+          </div>
+          <div class="row-mock" aria-hidden="true">
+            <div class="tiles">
+              <div class="tile-vid"><b>c01</b><div class="bar"><i></i></div><small>0:57</small></div>
+              <div class="tile-vid"><b>c02</b><div class="bar"><i></i></div><small>0:48</small></div>
+              <div class="tile-vid"><b>c05</b><div class="bar"><i></i></div><small>0:55</small></div>
+            </div>
+            <div class="tile-actions"><span class="mini on">Open video</span><span class="mini">Download</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="guides-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="guides-title">Set up once, then make clips whenever you need them</h2>
+          </div>
+          <div class="guides">
+            <a class="guide" href="https://github.com/lonzlow/clipper#readme">
+              <h3>Install in one line</h3>
+              <p>Paste one command into PowerShell. It sets up what Clipper needs and adds a desktop shortcut.</p>
+              <span>Read the setup guide</span>
+            </a>
+            <a class="guide" href="https://github.com/lonzlow/clipper#readme">
+              <h3>Add your two free keys</h3>
+              <p>Get a Groq key and a Gemini key, both on free tiers. Clipper asks for them on first run and keeps them on your computer.</p>
+              <span>Where to get the keys</span>
+            </a>
+            <a class="guide" href="https://github.com/lonzlow/clipper#readme">
+              <h3>Make your first clip</h3>
+              <p>Choose a video or paste a Google Drive link, pick a style and let the run finish. Then review and post.</p>
+              <span>Walk through a first run</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="privacy" aria-labelledby="privacy-title" style="border-top: 1px solid var(--line);">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="privacy-title">Your footage stays with you</h2>
+          </div>
+          <div class="bento">
+            <div class="tile-card big">
+              <ol class="flow">
+                <li><b>Your video file</b><span>Stays on this computer</span></li>
+                <li><b>Audio</b><span>Sent to Groq to transcribe</span></li>
+                <li><b>Transcript text</b><span>Sent to Gemini to pick clips and cuts</span></li>
+                <li><b>Crop, captions and render</b><span>Done on this computer</span></li>
+              </ol>
+              <h3>Video never leaves your computer</h3>
+              <p style="margin-top: 14px">Only the audio goes to Groq for transcription. Only the transcript text goes to Gemini for picks and edits. Video frames are never uploaded.</p>
+            </div>
+            <div class="tile-card">
+              <h3>Free to run</h3>
+              <p>Built on the free tiers of Groq and Gemini. Each person uses their own keys, so limits and usage stay personal.</p>
+            </div>
+            <div class="tile-card">
+              <h3>English videos</h3>
+              <p>Built for English-language video. Other languages, including Taglish, are not supported yet.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title" style="padding-top: 0;">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="faq-title">Questions</h2>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>What does it cost?<span class="plus" aria-hidden="true"></span></summary>
+              <p>Clipper is free to run. It uses the free tiers of Groq and Gemini, so their limits apply. A heavy day of clips may have to wait until the limit resets.</p>
+            </details>
+            <details>
+              <summary>What videos can I use?<span class="plus" aria-hidden="true"></span></summary>
+              <p>English-language video files on your computer (MP4, MKV or MOV), or a Google Drive link shared as "Anyone with the link". YouTube links are not supported yet.</p>
+            </details>
+            <details>
+              <summary>How long does a run take?<span class="plus" aria-hidden="true"></span></summary>
+              <p>It depends on the length of the video. A run transcribes the audio, asks the AI for picks and edits, then renders each clip. Plan on several minutes for each video, and longer for long recordings.</p>
+            </details>
+            <details>
+              <summary>Do I need the internet?<span class="plus" aria-hidden="true"></span></summary>
+              <p>Yes, for transcription and the AI steps. Cutting, captions, cropping and rendering all happen on your computer.</p>
+            </details>
+            <details>
+              <summary>Is my video uploaded anywhere?<span class="plus" aria-hidden="true"></span></summary>
+              <p>No video files are uploaded. Audio goes to Groq for transcription, and transcript text goes to Gemini for picks and edits.</p>
+            </details>
+            <details>
+              <summary>Why do I need my own keys?<span class="plus" aria-hidden="true"></span></summary>
+              <p>Your keys mean your own limits and your own account, and nothing is shared between users. Clipper asks for them on first run and saves them in a file on your computer.</p>
+            </details>
+            <details>
+              <summary>Can I use it on a Mac?<span class="plus" aria-hidden="true"></span></summary>
+              <p>Not yet. Clipper installs on Windows 10 and 11 only.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="final wrap" aria-labelledby="final-title">
+        <h2 id="final-title">Make your first clip today</h2>
+        <p class="lede">One command, then a desktop shortcut.</p>
+        <div class="cmd">
+          <code>irm https://clipper-lake.vercel.app/install.ps1 | iex</code>
+          <button class="copy" type="button" data-copy="irm https://clipper-lake.vercel.app/install.ps1 | iex" aria-label="Copy the install command">Copy</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-grid">
+          <div>
+            <span class="brand">Clipper</span>
+            <p>Long videos in. Short clips out.</p>
+          </div>
+          <nav aria-label="Product">
+            <h4>Product</h4>
+            <a href="#features">Features</a>
+            <a href="#how">How it works</a>
+            <a href="#faq">FAQ</a>
+          </nav>
+          <nav aria-label="Project">
+            <h4>Project</h4>
+            <a href="https://github.com/lonzlow/clipper">GitHub</a>
+            <a href="https://github.com/lonzlow/clipper/releases">Releases</a>
+            <a href="https://github.com/lonzlow/clipper/issues">Report an issue</a>
+          </nav>
+          <nav aria-label="Web app">
+            <h4>Web app</h4>
+            <a href="/app/">Open the app</a>
+            <a href="https://github.com/lonzlow/clipper#readme">Setup notes</a>
+          </nav>
+        </div>
+        <div class="legal">
+          <span>A portfolio project. Clipper is not affiliated with Groq or Google.</span>
+          <span>© 2026 Clipper</span>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      // Waveform bars: decorative, deterministic heights.
+      document.querySelectorAll(".wave").forEach(function (el) {
+        var n = Number(el.dataset.bars) || 60;
+        for (var i = 0; i < n; i++) {
+          var b = document.createElement("i");
+          var h = 18 + Math.round((Math.sin(i * 0.61) + Math.sin(i * 0.23 + 1.4) + 2) * 14);
+          b.style.setProperty("--h", Math.min(92, h) + "%");
+          if (i > n * 0.25 && i < n * 0.6) b.className = "in";
+          el.appendChild(b);
+        }
+      });
+
+      // Copy buttons.
+      document.querySelectorAll("[data-copy]").forEach(function (btn) {
+        var label = btn.textContent;
+        btn.addEventListener("click", function () {
+          navigator.clipboard.writeText(btn.dataset.copy).then(
+            function () { btn.textContent = "Copied"; },
+            function () { btn.textContent = "Select and copy"; }
+          );
+          setTimeout(function () { btn.textContent = label; }, 1800);
+        });
+      });
+    </script>
   </body>
 </html>
