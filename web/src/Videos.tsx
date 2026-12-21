@@ -125,10 +125,12 @@ function VideoCard({ v, onPlay }: { v: Video; onPlay: () => void }) {
         <h2 className="video-title">{v.title}</h2>
         <span className="muted small">{v.source} · {v.clip} · {fmtLength(v.length)} · {fmtSize(v.size)}</span>
         {v.stale === true && <span className="pill">Edited since render</span>}
-        <div className="row">
+        <div className="card-actions">
           <button className="btn" onClick={() => openOn("player")}>Open video</button>
-          <button className="btn ghost" onClick={() => openOn("folder")}>Show in folder</button>
-          <button className="btn ghost" onClick={download}>Download</button>
+          <div className="link-row">
+            <button className="link" onClick={() => openOn("folder")}>Show in folder</button>
+            <button className="link" onClick={download}>Download</button>
+          </div>
         </div>
       </div>
     </article>

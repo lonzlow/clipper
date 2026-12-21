@@ -179,9 +179,11 @@ export function TimelineBar(p: Props) {
         </span>
         {p.warning && <span className="warn small">{p.warning}</span>}
         <span className="grow" />
-        <button className="btn ghost tiny" onClick={p.onSplit}>Split <span className="faint">S</span></button>
+        <span className="divider" aria-hidden="true" />
+        <button className="btn ghost tiny" onClick={p.onSplit}>Split <kbd>S</kbd></button>
         {p.selection === "cut" && <button className="btn ghost tiny" onClick={p.onRemove}>Restore cut</button>}
         {p.selection === "section" && <button className="btn ghost tiny" onClick={p.onRemove}>Delete section</button>}
+        <span className="divider" aria-hidden="true" />
         <button className="btn ghost tiny" onClick={p.onUndo} disabled={!p.canUndo}>Undo</button>
         <button className="btn ghost tiny" onClick={p.onRedo} disabled={!p.canRedo}>Redo</button>
       </div>

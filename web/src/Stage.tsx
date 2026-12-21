@@ -62,7 +62,7 @@ export function Stage(p: Props) {
         </div>
         <div className="stage-meta">
           <button className="btn ghost tiny" onClick={p.onPlayPause} disabled={!p.previewSrc}>
-            {p.playing ? "Pause" : "Play"} <span className="faint">Space</span>
+            {p.playing ? "Pause" : "Play"} <kbd>Space</kbd>
           </button>
           <span className="muted small">
             {p.clip.id} · {p.index + 1} of {p.count}{p.clip.enabled ? "" : " · off"}
