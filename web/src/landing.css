@@ -265,3 +265,8 @@ img, svg { display: block; }
   .foot-grid { grid-template-columns: 1fr; }
   .legal { flex-direction: column; }
 }
+
+/* Real screenshots */
+.frame img, .shot { display: block; width: 100%; height: auto; }
+.shot { border: 1px solid var(--line); border-radius: 12px; }
+figure.frame { margin: 72px auto 0; }
