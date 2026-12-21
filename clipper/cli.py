@@ -93,6 +93,55 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _is_clipper(url: str) -> bool:
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"{url}/health", timeout=1) as r:
+            return r.read() == b'{"ok":true}'
+    except (OSError, ValueError):
+        return False
+
+
+def cmd_app(args: argparse.Namespace) -> int:
+    """Everything on this computer: the page and the API together, opened already connected."""
+    import socket
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from clipper.api import create_app
+    from clipper.setup import ensure_token, refresh_path
+
+    root = project_root()
+    refresh_path()
+    url = f"http://127.0.0.1:{args.port}"
+    page = f"{url}/#token={ensure_token(root)}"
+    if _is_clipper(url):
+        print("Clipper is already running. Opening it.")
+        webbrowser.open(page)
+        return 0
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", args.port)) == 0:
+            raise RuntimeError(f"another program is using port {args.port}; close it or add --port 8421")
+    if not (root / "web" / "dist" / "index.html").exists():
+        raise RuntimeError("the web page is not built: run `npm run build` in web/")
+
+    def open_when_ready() -> None:
+        for _ in range(120):
+            if _is_clipper(url):
+                webbrowser.open(page)
+                return
+            time.sleep(0.25)
+
+    if not args.no_browser:
+        threading.Thread(target=open_when_ready, daemon=True).start()
+    print(f"Clipper is running at {url}\nKeep this window open while you use it. Close it to stop Clipper.")
+    uvicorn.run(create_app(root), host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
 def cmd_edit(args: argparse.Namespace) -> int:
     root = project_root()
     load_env(root / ".env")
@@ -207,6 +256,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("serve", help="run the web API on this laptop (for the Vercel page via a tunnel)")
     p.add_argument("--port", type=int, default=8000)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("app", help="open Clipper in your browser, all on this computer (no tunnel)")
+    p.add_argument("--port", type=int, default=8420)
+    p.add_argument("--no-browser", action="store_true", help="start without opening the browser")
+    p.set_defaults(func=cmd_app)
 
     p = sub.add_parser("render", help="render clips from a job's timeline.json (no network)")
     p.add_argument("job", help="job folder, e.g. jobs/juan-raw")

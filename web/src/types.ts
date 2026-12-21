@@ -67,3 +67,6 @@ export type Video = {
   rendered_at: number;
   stale: boolean | null;
 };
+
+export type Setup = { local: boolean; ffmpeg: boolean; groq: boolean; gemini: boolean };
+export type Creator = { slug: string; name: string };

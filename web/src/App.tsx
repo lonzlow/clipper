@@ -3,9 +3,11 @@ import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { Editor } from "./Editor";
 import { JobList } from "./JobList";
+import { KeysDialog } from "./Keys";
 import { SettingsDialog } from "./Settings";
 import { Videos } from "./Videos";
-import { loadSettings } from "./api";
+import { api, isLocalApp, loadSettings } from "./api";
+import type { Setup } from "./types";
 
 export type Route = { view: "jobs" } | { view: "videos" } | { view: "job"; slug: string };
 
@@ -30,6 +32,18 @@ export function App() {
     return !s.base || !s.token;
   });
 
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const local = isLocalApp();
+
+  useEffect(() => {
+    if (!local) return;
+    api.setup().then((s) => {
+      setSetup(s);
+      if (!s.groq || !s.gemini) setKeysOpen(true);
+    }).catch(() => undefined); // the job list shows the connection error
+  }, [local]);
+
   useEffect(() => {
     history.replaceState(null, "", urlFor(route));
   }, [route]);
@@ -48,8 +62,13 @@ export function App() {
             <button className="nav-link" aria-current={current === "videos" ? "page" : undefined}
               onClick={() => go({ view: "videos" })}>Videos</button>
           </nav>
-          <button className="btn ghost" onClick={() => setSettingsOpen(true)}>Connection</button>
+          <button className="btn ghost" onClick={() => (local ? setKeysOpen(true) : setSettingsOpen(true))}>
+            {local ? "API keys" : "Connection"}
+          </button>
         </header>
+        {setup && !setup.ffmpeg && (
+          <p className="notice" role="alert">FFmpeg is missing, so Clipper can't make videos. Run the install line again to fix it.</p>
+        )}
         <main className={route.view === "job" ? "main main-editor" : "main"}>
           {route.view === "job" && (
             <Editor slug={route.slug} onBack={() => go({ view: "jobs" })} />
@@ -58,6 +77,9 @@ export function App() {
           {route.view === "jobs" && <JobList onOpen={(slug) => go({ view: "job", slug })} />}
         </main>
         {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+        {keysOpen && setup && (
+          <KeysDialog setup={setup} onSaved={setSetup} onClose={() => setKeysOpen(false)} />
+        )}
         <Toaster theme="dark" position="bottom-right" />
       </div>
     </MotionConfig>

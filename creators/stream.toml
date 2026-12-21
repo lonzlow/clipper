@@ -1,0 +1,8 @@
+# Built-in style for gaming and livestreams. Only cuts silences over 1.5 s.
+name = "Gaming or stream"
+default_layout = "center"
+content = "stream"
+clip_count = 5
+
+[captions]
+font = "Arial Black"

@@ -1,4 +1,4 @@
-import type { Clip, JobDetail, JobSummary, Preview, Proposal, RunStatus, Timeline, Video, View } from "./types";
+import type { Clip, Creator, JobDetail, JobSummary, Preview, Proposal, RunStatus, Setup, Timeline, Video, View } from "./types";
 
 const BASE_KEY = "clipper.apiBase";
 const TOKEN_KEY = "clipper.token";
@@ -17,6 +17,19 @@ export function saveSettings(s: Settings): void {
   localStorage.setItem(TOKEN_KEY, s.token.trim());
 }
 
+/** `clipper app` opens this page with the token after the #. Accepted only on this computer, then hidden. */
+export function connectFromHash(loc: Location = location): void {
+  const token = new URLSearchParams(loc.hash.slice(1)).get("token");
+  if (!token || !["127.0.0.1", "localhost"].includes(loc.hostname)) return;
+  saveSettings({ base: loc.origin, token });
+  history.replaceState(null, "", loc.pathname + loc.search);
+}
+
+/** True when this page came from the Clipper app on this computer, so there is no tunnel to set up. */
+export function isLocalApp(): boolean {
+  return loadSettings().base === location.origin;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -33,7 +46,9 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   try {
     res = await fetch(s.base + path, { ...init, headers });
   } catch {
-    throw new ApiError("Can't reach the laptop. Is `clipper serve` and the tunnel running?", 0);
+    throw new ApiError(isLocalApp()
+      ? "Clipper isn't running. Open it from the desktop shortcut."
+      : "Can't reach the laptop. Is `clipper serve` and the tunnel running?", 0);
   }
   if (!res.ok) {
     let detail = res.statusText || `HTTP ${res.status}`;
@@ -64,8 +79,13 @@ export const api = {
   timeline: (slug: string) => json<Timeline>(`/jobs/${slug}/timeline`),
   saveTimeline: (slug: string, tl: Timeline) =>
     json<{ ok: boolean; warnings: string[] }>(`/jobs/${slug}/timeline`, { method: "PUT", body: JSON.stringify(tl) }),
-  newJob: (drive_url: string, creator: string) =>
-    json<{ id: string }>("/jobs", { method: "POST", body: JSON.stringify({ drive_url, creator }) }),
+  newJob: (source: { drive_url: string } | { path: string }, creator: string) =>
+    json<{ id: string }>("/jobs", { method: "POST", body: JSON.stringify({ ...source, creator }) }),
+  setup: () => json<Setup>("/setup"),
+  saveKeys: (keys: { groq?: string; gemini?: string }) =>
+    json<{ ok: boolean }>("/setup/keys", { method: "POST", body: JSON.stringify(keys) }),
+  pickVideo: () => json<{ path: string | null }>("/pick-video", { method: "POST" }),
+  creators: () => json<Creator[]>("/creators"),
   run: (rid: string) => json<RunStatus>(`/runs/${rid}`),
   render: (slug: string, clipId: string) =>
     json<{ id: string }>(`/jobs/${slug}/clips/${clipId}/render`, { method: "POST" }),

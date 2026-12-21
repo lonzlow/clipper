@@ -1,0 +1,8 @@
+# Built-in style for podcasts, interviews and vlogs. Cuts silences over 0.5 s.
+name = "Podcast or talking"
+default_layout = "center"
+content = "talk"
+clip_count = 5
+
+[captions]
+font = "Arial Black"

@@ -1,5 +1,7 @@
-"""Web API for the clipper page. It runs on your laptop; the page on Vercel reaches it through a tunnel.
-Every route except /health needs `Authorization: Bearer <CLIPPER_API_TOKEN>`.
+"""Web API for the clipper page. It runs on your laptop. `clipper app` serves the page from here too;
+the page on Vercel reaches it through a tunnel.
+Every route except /health and the page's own files needs `Authorization: Bearer <CLIPPER_API_TOKEN>`.
+Routes that touch keys or local files also refuse requests that came through a tunnel.
 
 Three background workers: pipeline jobs and re-renders run one at a time in `worker`; editor
 preview copies run in `previews`, so a long job does not hold them up. Only a pipeline run blocks
@@ -12,6 +14,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import threading
 import uuid
 from pathlib import Path
@@ -20,9 +23,10 @@ from typing import Callable
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from clipper import timecode
+from clipper import setup, timecode
 from clipper.config import load_app_config, load_creator
 from clipper.fetch import drive_file_id
 from clipper.job import atomic_write_text, backup_timeline, load_job
@@ -80,8 +84,30 @@ class Worker:
 
 
 class NewJob(BaseModel):
-    drive_url: str = Field(min_length=10, max_length=500)
+    drive_url: str | None = Field(default=None, min_length=10, max_length=500)
+    path: str | None = Field(default=None, min_length=1, max_length=1000)
     creator: str = Field(pattern=r"^[a-z0-9-]+$", max_length=60)
+
+    @model_validator(mode="after")
+    def one_source(self) -> "NewJob":
+        if (self.drive_url is None) == (self.path is None):
+            raise ValueError("send either drive_url or path")
+        return self
+
+
+class Keys(BaseModel):
+    groq: str | None = Field(default=None, max_length=300)
+    gemini: str | None = Field(default=None, max_length=300)
+
+
+def is_local(request: Request) -> bool:
+    """True when the browser is on this computer. A tunnel keeps its public host name and adds cf- headers."""
+    return request.url.hostname in ("127.0.0.1", "localhost") and "cf-connecting-ip" not in request.headers
+
+
+def local_only(request: Request) -> None:
+    if not is_local(request):
+        raise HTTPException(403, "this works only in the browser on the computer running Clipper")
 
 
 def _range_body(path: Path, request: Request) -> Response:
@@ -180,17 +206,58 @@ def create_app(root: Path) -> FastAPI:
     def health() -> dict:
         return {"ok": True}
 
-    @app.post("/jobs", status_code=202, dependencies=[Depends(auth)])
-    def new_job(body: NewJob) -> dict:
+    @app.get("/setup", dependencies=[Depends(auth)])
+    def get_setup(request: Request) -> dict:
+        return {"local": is_local(request), "ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
+                **{name: bool(os.environ.get(var)) for name, var in setup.KEYS.items()}}
+
+    @app.post("/setup/keys", dependencies=[Depends(auth), Depends(local_only)])
+    def save_keys(body: Keys) -> dict:
+        given = {k: v.strip() for k, v in body.model_dump().items() if v and v.strip()}
         try:
-            drive_file_id(body.drive_url)
+            for name, key in given.items():
+                setup.check_key(name, key)
+                setup.save_env(root / ".env", {setup.KEYS[name]: key})
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+        return {"ok": True}
+
+    @app.post("/pick-video", dependencies=[Depends(auth), Depends(local_only)])
+    def pick_video() -> dict:
+        try:
+            return {"path": setup.pick_video()}
+        except NotSupported as e:
+            raise HTTPException(501, str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(500, str(e)) from e
+
+    @app.get("/creators", dependencies=[Depends(auth)])
+    def list_creators() -> list[dict]:
+        found = []
+        for f in sorted((root / "creators").glob("*.toml")):
+            try:
+                found.append({"slug": f.stem, "name": load_creator(f.stem, root).name})
+            except ValueError:   # a broken creator file must not hide the others
+                logging.getLogger("clipper").warning("skipped creators/%s: not valid", f.name)
+        return found
+
+    @app.post("/jobs", status_code=202, dependencies=[Depends(auth)])
+    def new_job(body: NewJob, request: Request) -> dict:
+        if body.path is not None:
+            local_only(request)
+            if not Path(body.path).is_file() or Path(body.path).suffix.lower() not in setup.VIDEO_TYPES:
+                raise HTTPException(400, "choose an MP4, MKV or MOV file that still exists")
+        else:
+            try:
+                drive_file_id(body.drive_url)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+        source = body.path or body.drive_url
         if not (root / "creators" / f"{body.creator}.toml").exists():
             raise HTTPException(400, f"no creator file creators/{body.creator}.toml")
 
         def run_then_previews(report: Callable[[str], None]) -> None:
-            job = run_job(body.drive_url, body.creator, root, on_job=report)
+            job = run_job(source, body.creator, root, on_job=report)
             for clip in load_timeline(job.timeline).clips:
                 if clip.enabled:
                     previews.submit(lambda _r, cid=clip.id: _prepare_preview(job.dir, cid, root),
@@ -381,4 +448,7 @@ def create_app(root: Path) -> FastAPI:
             raise HTTPException(404, "no preview yet")
         return _range_body(path, request)
 
+    page = root / "web" / "dist"
+    if page.is_dir():   # last, so the API routes win
+        app.mount("/", StaticFiles(directory=page, html=True))
     return app

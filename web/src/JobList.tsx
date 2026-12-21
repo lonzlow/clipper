@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { api, waitForRun } from "./api";
-import type { JobSummary } from "./types";
+import { api, isLocalApp, waitForRun } from "./api";
+import type { Creator, JobSummary } from "./types";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
@@ -10,7 +10,11 @@ export function JobList({ onOpen }: { onOpen: (slug: string) => void }) {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState("");
+  const [path, setPath] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [creators, setCreators] = useState<Creator[]>([]);
   const [creator, setCreator] = useState("");
+  const local = isLocalApp();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -25,13 +29,36 @@ export function JobList({ onOpen }: { onOpen: (slug: string) => void }) {
     };
   }, []);
 
+  useEffect(() => {
+    api.creators().then((c) => {
+      setCreators(c);
+      setCreator((now) => now || (c.find((x) => x.slug === "talk") ?? c[0])?.slug || "");
+    }).catch(() => undefined); // the job list shows the connection error
+  }, []);
+
+  async function choose() {
+    setPicking(true);
+    try {
+      const picked = await api.pickVideo();
+      if (picked.path) {
+        setPath(picked.path);
+        setUrl("");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not open the file window.");
+    } finally {
+      setPicking(false);
+    }
+  }
+
   async function start(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const { id } = await api.newJob(url.trim(), creator.trim());
+      const { id } = await api.newJob(path ? { path } : { drive_url: url.trim() }, creator);
       toast("Job queued. It appears below when it starts.");
       setUrl("");
+      setPath(null);
       const done = await waitForRun(id);
       if (done.status === "done" && done.job) {
         toast.success("Clips are ready.");
@@ -51,15 +78,31 @@ export function JobList({ onOpen }: { onOpen: (slug: string) => void }) {
       <form className="card form" onSubmit={start}>
         <div className="form-title">
           <h1>New job</h1>
-          <p className="muted">A Google Drive link shared as &ldquo;Anyone with the link&rdquo;.</p>
+          <p className="muted">
+            {local && "Choose a video on this computer, or paste "}{local ? "a" : "A"} Google Drive link shared as &ldquo;Anyone with the link&rdquo;.
+          </p>
         </div>
+        {local && (
+          <button type="button" className="btn ghost" onClick={choose} disabled={picking}>
+            {picking ? "Choosing…" : "Choose video"}
+          </button>
+        )}
         <label className="field grow">
-          <span>Drive link</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://drive.google.com/file/d/…" required />
+          <span>{path ? "Video" : "Drive link"}</span>
+          {path ? (
+            <span className="picked">
+              <span className="job-name" title={path}>{path.split(/[\\/]/).pop()}</span>
+              <button type="button" className="link" onClick={() => setPath(null)}>Remove</button>
+            </span>
+          ) : (
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://drive.google.com/file/d/…" required />
+          )}
         </label>
         <label className="field">
-          <span>Creator</span>
-          <input value={creator} onChange={(e) => setCreator(e.target.value)} placeholder="juan" pattern="[a-z0-9-]+" required />
+          <span>Style</span>
+          <select value={creator} onChange={(e) => setCreator(e.target.value)} required>
+            {creators.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+          </select>
         </label>
         <button className="btn" disabled={busy}>{busy ? "Working…" : "Start"}</button>
       </form>

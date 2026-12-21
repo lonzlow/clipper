@@ -55,12 +55,12 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 
 .field { display: grid; gap: 6px; }
 .field span { color: var(--muted); font-size: 12px; }
-input {
+input, select {
   font: inherit; color: var(--text); background: var(--raised);
   border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; min-width: 0;
   transition: border-color 160ms var(--ease-out);
 }
-input:focus { outline: none; border-color: #4a4a4a; }
+input:focus, select:focus { outline: none; border-color: #4a4a4a; }
 input:disabled { opacity: 0.5; }
 input[type="checkbox"] { accent-color: #ededed; }
 
@@ -252,3 +252,10 @@ kbd { font: 11px/1 var(--font); color: var(--muted); border: 1px solid var(--lin
 .link-row { display: flex; gap: 14px; }
 .link { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #3a3a3a; }
 .link:hover { color: var(--text); }
+
+/* ---- first run ---- */
+.key-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.key-label label { color: var(--muted); font-size: 12px; }
+.field .picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text); font-size: 14px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; min-width: 0; }
+.notice { margin: 0; padding: 10px 32px; background: var(--raised); border-bottom: 1px solid var(--line); color: var(--error); }
