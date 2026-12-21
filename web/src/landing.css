@@ -270,3 +270,9 @@ img, svg { display: block; }
 .frame img, .shot { display: block; width: 100%; height: auto; }
 .shot { border: 1px solid var(--line); border-radius: 12px; }
 figure.frame { margin: 72px auto 0; }
+
+/* Sample clips */
+.samples { display: flex; justify-content: center; gap: 32px; flex-wrap: wrap; margin-top: 56px; }
+.samples figure { margin: 0; width: min(300px, 100%); }
+.samples video { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; background: #0a0a09; border: 1px solid var(--line); border-radius: 14px; }
+.samples figcaption { margin-top: 12px; color: var(--faint); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
