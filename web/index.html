@@ -17,8 +17,10 @@
     <script>
       if (/[?&](job|view)=/.test(location.search)) location.replace("/app/" + location.search + location.hash);
     </script>
+    <script type="module" src="/src/landing.ts"></script>
   </head>
   <body>
+    <div class="live live-page" aria-hidden="true"></div>
     <header class="nav">
       <div class="nav-in">
         <a class="brand" href="/" aria-label="Clipper home">Clipper</a>
@@ -34,6 +36,8 @@
 
     <main>
       <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="spotlight">
+        <div class="live live-hero" aria-hidden="true"></div>
         <h1 id="hero-title">Turn long videos into clips worth posting</h1>
         <p class="lede">Clipper finds the strongest moments in a podcast, stream or video, cuts the dead air, adds captions and renders vertical 9:16 clips. It runs on your own computer.</p>
         <div class="actions">
@@ -49,6 +53,8 @@
           <button class="copy" type="button" data-copy="irm https://clipper-lake.vercel.app/install.ps1 | iex" aria-label="Copy the install command">Copy</button>
         </div>
         <p class="fine">Paste it into PowerShell. Clipper installs what it needs and adds a desktop shortcut.</p>
+
+        </div>
 
         <figure class="frame">
           <img src="/screenshots/jobs.jpg" width="1536" height="686" alt="Clipper's Jobs page: a new-job form at the top, and a list of finished jobs with their clip counts" />
@@ -286,7 +292,7 @@
           </nav>
         </div>
         <div class="legal">
-          <span>A portfolio project. Clipper is not affiliated with Groq or Google.</span>
+          <span>A portfolio project. Clipper is not affiliated with Groq or Google. Background by <a href="https://shaders.paper.design">Paper Shaders</a>.</span>
           <span>© 2026 Clipper</span>
         </div>
       </div>
