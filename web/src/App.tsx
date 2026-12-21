@@ -55,7 +55,10 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <div className="app">
         <header className="topbar">
-          <button className="wordmark" onClick={() => go({ view: "jobs" })}>Clipper</button>
+          <div className="brand-group">
+            <button className="wordmark" onClick={() => go({ view: "jobs" })}>Clipper</button>
+            <a className="btn ghost" href="/">← Back to start</a>
+          </div>
           <nav className="nav">
             <button className="nav-link" aria-current={current !== "videos" ? "page" : undefined}
               onClick={() => go({ view: "jobs" })}>Jobs</button>
