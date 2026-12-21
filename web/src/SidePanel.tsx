@@ -18,11 +18,14 @@ type Props = {
   onLiveEdit: (mutator: (c: Clip) => Clip) => void;
   onEndEdit: () => void;
   onEdit: (mutator: (c: Clip) => Clip) => void;
+  onRender: () => void;
+  rendering: boolean;
 };
 
 export function SidePanel(p: Props) {
   return (
     <aside className="side" aria-label="Clip settings">
+      <QuickActions {...p} />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={p.tab === "captions"} className="tab"
           onClick={() => p.onTab("captions")}>Captions</button>
@@ -31,6 +34,53 @@ export function SidePanel(p: Props) {
       </div>
       {p.tab === "captions" ? <CaptionsTab {...p} /> : <DetailsTab {...p} />}
     </aside>
+  );
+}
+
+function QuickActions({ slug, clip, onEdit, onEndEdit, onRender, rendering }: Props) {
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [tightening, setTightening] = useState(false);
+
+  async function tighten() {
+    setTightening(true);
+    try {
+      setProposal(await api.tighten(slug, clip.id));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Tighten failed.");
+    } finally {
+      setTightening(false);
+    }
+  }
+
+  function accept() {
+    if (!proposal) return;
+    const ai: Cut[] = proposal.ai_cuts.map((c) => ({ start: c.start, end: c.end, reason: c.reason }));
+    onEdit((c) => ({ ...c, start: proposal.start, end: proposal.end, ai_cuts: ai }));
+    setProposal(null);
+    onEndEdit();
+  }
+
+  return (
+    <div className="quick">
+      <div className="row">
+        <button className="btn tiny" onClick={onRender} disabled={rendering}>
+          {rendering ? "Rendering…" : "Re-render"}
+        </button>
+        <button className="btn ghost tiny" onClick={tighten} disabled={tightening}>
+          {tightening ? "Asking the AI…" : "Tighten with AI"}
+        </button>
+      </div>
+      {proposal && (
+        <div className="proposal">
+          <span className="small">Suggested {proposal.start} → {proposal.end}, {proposal.ai_cuts.length} cut(s)</span>
+          <span className="muted small">{proposal.reason}</span>
+          <div className="row">
+            <button className="btn tiny" onClick={accept}>Accept</button>
+            <button className="btn ghost tiny" onClick={() => setProposal(null)}>Dismiss</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -108,30 +158,8 @@ function WordBox({ word, emphasised, onText, onEmphasis, onDone }: {
   );
 }
 
-function DetailsTab({ slug, clip, onEdit, onEndEdit }: Props) {
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [tightening, setTightening] = useState(false);
+function DetailsTab({ clip, onEdit }: Props) {
   const score = clip.score ? `${clip.score} of 10` : "not scored";
-
-  async function tighten() {
-    setTightening(true);
-    try {
-      setProposal(await api.tighten(slug, clip.id));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Tighten failed.");
-    } finally {
-      setTightening(false);
-    }
-  }
-
-  function accept() {
-    if (!proposal) return;
-    const ai: Cut[] = proposal.ai_cuts.map((c) => ({ start: c.start, end: c.end, reason: c.reason }));
-    onEdit((c) => ({ ...c, start: proposal.start, end: proposal.end, ai_cuts: ai }));
-    setProposal(null);
-    onEndEdit();
-  }
-
   return (
     <div className="details">
       <label className="toggle">
@@ -163,19 +191,6 @@ function DetailsTab({ slug, clip, onEdit, onEndEdit }: Props) {
         ))}
       </div>
       <div className="detail-block">
-        <button className="btn ghost" onClick={tighten} disabled={tightening}>
-          {tightening ? "Asking the AI…" : "Tighten with AI"}
-        </button>
-        {proposal && (
-          <div className="proposal">
-            <span className="small">Suggested {proposal.start} → {proposal.end}, {proposal.ai_cuts.length} cut(s)</span>
-            <span className="muted small">{proposal.reason}</span>
-            <div className="row">
-              <button className="btn tiny" onClick={accept}>Accept</button>
-              <button className="btn ghost tiny" onClick={() => setProposal(null)}>Dismiss</button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

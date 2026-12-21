@@ -483,6 +483,8 @@ export function Editor({ slug, onBack }: { slug: string; onBack: () => void }) {
           onLiveEdit={liveEdit}
           onEndEdit={endEdit}
           onEdit={edit}
+          onRender={renderClip}
+          rendering={rendering}
         />
       </div>
 

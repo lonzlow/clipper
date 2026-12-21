@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { api } from "./api";
 import type { Clip, View } from "./types";
 
@@ -25,6 +25,14 @@ type Props = {
 
 /** The three visible clips of the carousel. Neighbours are turned away; the current one plays. */
 export function Stage(p: Props) {
+  // Which way the carousel moved, so the new clip slides in from that side.
+  const last = useRef(p.index);
+  const dir = useRef<"next" | "prev">("next");
+  if (last.current !== p.index) {
+    const d = p.index - last.current;
+    dir.current = d === 1 || d === 1 - p.count ? "next" : "prev";
+    last.current = p.index;
+  }
   return (
     <section className="stage" aria-label="Clip preview">
       <button className="arrow" onClick={p.onPrev} aria-label="Previous clip">‹</button>
@@ -33,7 +41,7 @@ export function Stage(p: Props) {
         <span className="side-label">{p.prev.id}{p.prev.enabled ? "" : " · off"}</span>
       </button>
 
-      <div className="stage-current">
+      <div key={p.clip.id} className={`stage-current enter-${dir.current}`}>
         <div className="phone">
           {p.previewSrc ? (
             <video
